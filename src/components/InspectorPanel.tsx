@@ -84,6 +84,7 @@ const PARTICLE_EFFECTS: { id: ParticleEffect; label: string }[] = [
   { id: 'hearts', label: 'Trái tim' },
   { id: 'birds', label: 'Chim bay' },
   { id: 'snow', label: 'Tuyết rơi' },
+  { id: 'feathers', label: 'Lông vũ' },
 ];
 
 function SliderField({
@@ -956,6 +957,46 @@ export function InspectorPanel({
                   </div>
                 </div>
               )}
+            </div>
+
+            <div className="border-t border-[#1d1d26] pt-4 space-y-3">
+              <div className="text-xs font-medium text-white">Hoạt ảnh sống động cho ảnh</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {([
+                  { id: 'none', label: 'Tĩnh' },
+                  { id: 'float', label: 'Lơ lửng' },
+                  { id: 'kenburns', label: 'Zoom điện ảnh' },
+                  { id: 'sway', label: 'Đu đưa nhẹ' },
+                ] as const).map((pm) => (
+                  <button
+                    key={pm.id}
+                    type="button"
+                    onClick={() => onUpdateMotion({ photoMotion: pm.id })}
+                    className={`py-1.5 px-2 rounded-md text-[11px] border transition-colors cursor-pointer ${
+                      (project.motion.photoMotion ?? 'none') === pm.id
+                        ? 'bg-[#1a2c38] border-[#38bdf8]/60 text-white'
+                        : 'bg-[#17171f] border-[#262632] text-[#a8a8b8] hover:text-white'
+                    }`}
+                  >
+                    {pm.label}
+                  </button>
+                ))}
+              </div>
+              <ToggleRow
+                label="Vòng sáng lan theo nhịp"
+                checked={Boolean(project.motion.pulseRing)}
+                onChange={(v) => onUpdateMotion({ pulseRing: v })}
+              />
+              <ToggleRow
+                label="Vệt sáng quét ngang"
+                checked={Boolean(project.motion.lightSweep)}
+                onChange={(v) => onUpdateMotion({ lightSweep: v })}
+              />
+              <ToggleRow
+                label="Sao băng rơi trên trời"
+                checked={Boolean(project.motion.shootingStars)}
+                onChange={(v) => onUpdateMotion({ shootingStars: v })}
+              />
             </div>
 
             <div className="border-t border-[#1d1d26] pt-4 space-y-3">

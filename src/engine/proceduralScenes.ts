@@ -844,6 +844,166 @@ function drawAngel(
   ctx.restore();
 }
 
+function drawLoveStars(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  intro: number,
+  outro: number,
+  beat: number
+) {
+  // Deep indigo → plum → dusk rose cosmic sky
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#040512');
+  sky.addColorStop(0.45, '#110c2b');
+  sky.addColorStop(0.76, '#2a153d');
+  sky.addColorStop(1, '#090716');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Glowing horizon mirror water
+  const horizonY = h * 0.78;
+  const waterGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+  waterGrad.addColorStop(0, '#1e1b4b');
+  waterGrad.addColorStop(0.4, '#0c1d3e');
+  waterGrad.addColorStop(1, '#03040a');
+  ctx.fillStyle = waterGrad;
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+
+  // Drifting glowing clouds ("yêu hơn cả mây trời")
+  const cloudBands: [number, number, number, number, number, string][] = [
+    [0.18, 0.24, 0.34, 0.08, 7, 'rgba(192,132,252,0.34)'],
+    [0.72, 0.18, 0.36, 0.09, 5, 'rgba(125,211,252,0.28)'],
+    [0.45, 0.64, 0.42, 0.08, 9, 'rgba(251,113,133,0.3)'],
+    [0.85, 0.56, 0.3, 0.07, 6, 'rgba(244,114,182,0.26)'],
+  ];
+  for (const [cxF, cyF, cwF, chF, spd, col] of cloudBands) {
+    const cx = ((cxF * w + t * spd) % (w + w * cwF)) - w * cwF * 0.5;
+    const cy = cyF * h;
+    const g = ctx.createRadialGradient(cx, cy, w * 0.02, cx, cy, w * cwF * 0.55);
+    g.addColorStop(0, col);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, w * cwF * 0.55, h * chF * 0.65, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Crescent Moon in upper left corner
+  const mx = w * 0.18;
+  const my = h * 0.22;
+  const mr = Math.min(w, h) * 0.09;
+  const mHalo = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 2.8);
+  mHalo.addColorStop(0, 'rgba(254, 240, 138, 0.45)');
+  mHalo.addColorStop(0.5, 'rgba(186, 230, 253, 0.14)');
+  mHalo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = mHalo;
+  ctx.beginPath();
+  ctx.arc(mx, my, mr * 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fef9c3';
+  ctx.beginPath();
+  ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#090920';
+  ctx.beginPath();
+  ctx.arc(mx + mr * 0.36, my - mr * 0.14, mr * 0.88, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Center-left beating luminous Heart + Orbiting Light Ribbons
+  const hx = w * 0.42;
+  const hy = h * 0.46 + Math.sin(t * 1.8) * h * 0.025;
+  const open = easeOutCubic(intro) * (1 - outro * 0.55);
+  const pulse = (0.94 + beat * 0.16 + Math.sin(t * 4.4) * 0.04) * open;
+  const hs = Math.min(w, h) * 0.22 * pulse;
+
+  // Audio-reactive halo rings radiating out from heart
+  for (let i = 0; i < 3; i++) {
+    const phase = ((t * 0.55 + i / 3) % 1);
+    const rad = hs * (1.2 + phase * 1.45 + beat * 0.25);
+    ctx.strokeStyle = i % 2 === 0
+      ? `rgba(244, 114, 182, ${(1 - phase) * 0.42})`
+      : `rgba(103, 232, 249, ${(1 - phase) * 0.36})`;
+    ctx.lineWidth = Math.max(2, (1 - phase) * 5);
+    ctx.beginPath();
+    ctx.arc(hx, hy, rad, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Orbiting cosmic ribbon ring (back half)
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(-0.26 + Math.sin(t * 0.6) * 0.05);
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+  ctx.lineWidth = Math.max(3, hs * 0.06);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, hs * 1.65, hs * 0.46, 0, Math.PI, Math.PI * 2);
+  ctx.stroke();
+
+  // Glowing Heart Shape
+  const hGlow = ctx.createRadialGradient(0, 0, hs * 0.08, 0, 0, hs * 1.4);
+  hGlow.addColorStop(0, 'rgba(255, 228, 230, 0.95)');
+  hGlow.addColorStop(0.35, 'rgba(251, 113, 133, 0.65)');
+  hGlow.addColorStop(0.7, 'rgba(192, 132, 252, 0.24)');
+  hGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, hs * 1.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  const heartGrad = ctx.createLinearGradient(-hs, -hs, hs, hs);
+  heartGrad.addColorStop(0, '#fff1f2');
+  heartGrad.addColorStop(0.3, '#fb7185');
+  heartGrad.addColorStop(0.7, '#ec4899');
+  heartGrad.addColorStop(1, '#38bdf8');
+  ctx.fillStyle = heartGrad;
+  ctx.beginPath();
+  ctx.moveTo(0, hs * 0.86);
+  ctx.bezierCurveTo(-hs * 1.32, hs * 0.12, -hs * 1.2, -hs * 1.05, 0, -hs * 0.34);
+  ctx.bezierCurveTo(hs * 1.2, -hs * 1.05, hs * 1.32, hs * 0.12, 0, hs * 0.86);
+  ctx.closePath();
+  ctx.fill();
+
+  // Orbiting ribbon front half + bright comet head
+  ctx.strokeStyle = 'rgba(249, 168, 212, 0.92)';
+  ctx.lineWidth = Math.max(3, hs * 0.065);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, hs * 1.65, hs * 0.46, 0, 0, Math.PI);
+  ctx.stroke();
+
+  const orbA = t * 1.65;
+  const ox = Math.cos(orbA) * hs * 1.65;
+  const oy = Math.sin(orbA) * hs * 0.46;
+  ctx.fillStyle = '#e0f2fe';
+  ctx.beginPath();
+  ctx.arc(ox, oy, Math.max(4, hs * 0.12), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Audio-reactive glowing wave bars reflecting on horizon
+  const barCount = 34;
+  const barGap = w / barCount;
+  for (let i = 0; i < barCount; i++) {
+    const wave = Math.abs(Math.sin(t * 3.8 + i * 0.45)) * 0.6 + Math.abs(Math.cos(t * 2.1 - i * 0.28)) * 0.4;
+    const bh = (8 + wave * (22 + beat * 46)) * (h / 420);
+    const bx = i * barGap + barGap * 0.5;
+    const col = i % 2 === 0 ? 'rgba(103, 232, 249, 0.72)' : 'rgba(249, 168, 212, 0.72)';
+    ctx.fillStyle = col;
+    ctx.fillRect(bx - barGap * 0.22, horizonY - bh, barGap * 0.44, bh);
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(bx - barGap * 0.22, horizonY, barGap * 0.44, bh * 0.62);
+    ctx.globalAlpha = 1;
+  }
+
+  // Heart reflection shimmer on water
+  const refGrad = ctx.createRadialGradient(hx, horizonY + (h - horizonY) * 0.3, 4, hx, horizonY + (h - horizonY) * 0.3, w * 0.24);
+  refGrad.addColorStop(0, `rgba(251, 113, 133, ${0.42 + beat * 0.2})`);
+  refGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = refGrad;
+  ctx.fillRect(0, horizonY, w, h - horizonY);
+}
+
 export function drawProceduralScene(
   ctx: CanvasRenderingContext2D,
   sceneId: BuiltinSceneId,
@@ -872,6 +1032,9 @@ export function drawProceduralScene(
       break;
     case 'angel':
       drawAngel(ctx, width, height, time, intro, outro, beat);
+      break;
+    case 'lovestars':
+      drawLoveStars(ctx, width, height, time, intro, outro, beat);
       break;
   }
 }

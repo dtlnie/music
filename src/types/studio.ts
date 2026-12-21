@@ -4,7 +4,8 @@ export type BuiltinSceneId =
   | 'kitsune'
   | 'cats'
   | 'sunset'
-  | 'angel';
+  | 'angel'
+  | 'lovestars';
 
 export type SourceMode = 'preset' | 'image';
 
@@ -26,7 +27,8 @@ export type ParticleEffect =
   | 'fireflies'
   | 'hearts'
   | 'birds'
-  | 'snow';
+  | 'snow'
+  | 'feathers';
 
 export type LyricLayout =
   | 'split-right'
@@ -124,6 +126,10 @@ export interface MotionSettings {
   breathStrength: number; // 0 - 1
   audioReactive: boolean;
   sceneSpeed: number; // 0.3 - 2.2
+  photoMotion?: 'none' | 'float' | 'kenburns' | 'sway';
+  lightSweep?: boolean;
+  pulseRing?: boolean;
+  shootingStars?: boolean;
 }
 
 export interface StudioProject {
@@ -139,15 +145,20 @@ export interface StudioProject {
   lyrics: LyricSettings;
   motion: MotionSettings;
   lines: LyricLine[];
+  defaultAudioUrl?: string;
+  defaultAudioName?: string;
 }
 
 export interface StudioPresetMeta {
-  id: BuiltinSceneId;
+  id: string;
+  sceneId: BuiltinSceneId;
+  group: 'song' | 'classic';
   title: string;
   subtitle: string;
   accent: string;
   gradient: string;
-  project: Omit<StudioProject, 'customImageUrl'>;
+  thumbnailUrl?: string;
+  project: StudioProject;
 }
 
 export interface ExportOptions {

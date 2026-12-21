@@ -4,12 +4,11 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { LyricsTimeline } from './components/LyricsTimeline';
 import { PresetSidebar } from './components/PresetSidebar';
 import { TopBar } from './components/TopBar';
-import { ASPECT_RATIOS, clonePreset } from './data/presets';
+import { ASPECT_RATIOS, clonePreset, USER_SONG_NAME, USER_SONG_URL } from './data/presets';
 import { AsciiStudioEngine } from './engine/asciiRenderer';
 import type {
   AspectRatioId,
   AsciiSettings,
-  BuiltinSceneId,
   ExportOptions,
   ImageSettings,
   LyricLine,
@@ -36,11 +35,17 @@ function pickSupportedMimeType(): { mimeType: string; ext: string } {
 }
 
 export default function App() {
-  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('butterfly'));
+  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-doves'));
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [audioName, setAudioName] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(() => {
+    const saved = loadProjectLocal();
+    return saved?.defaultAudioUrl ?? USER_SONG_URL;
+  });
+  const [audioName, setAudioName] = useState<string | null>(() => {
+    const saved = loadProjectLocal();
+    return saved?.defaultAudioName ?? USER_SONG_NAME;
+  });
   const [isMuted, setIsMuted] = useState(false);
 
   // Export modal state
@@ -196,12 +201,12 @@ export default function App() {
   }, [audioUrl, isExporting, readAudioEnergy]);
 
   const handleTogglePlay = useCallback(() => {
-    const next = !isPlayingRef.current;
     const audioEl = audioRef.current;
+    const shouldPlay = audioEl && audioUrl ? audioEl.paused : !isPlayingRef.current;
     if (audioEl && audioUrl) {
-      if (next) {
+      if (shouldPlay) {
         ensureAudioGraph();
-        if (Math.abs(audioEl.currentTime - timeRef.current) > 0.15) {
+        if (Math.abs(audioEl.currentTime - timeRef.current) > 0.2) {
           audioEl.currentTime = timeRef.current;
         }
         audioEl.play().catch(() => {});
@@ -209,7 +214,7 @@ export default function App() {
         audioEl.pause();
       }
     }
-    setIsPlaying(next);
+    setIsPlaying(shouldPlay);
   }, [audioUrl, ensureAudioGraph]);
 
   const handleSeek = useCallback(
@@ -287,25 +292,34 @@ export default function App() {
     setProject((p) => ({ ...p, lines }));
   }, []);
 
-  const handleSelectPreset = useCallback((presetId: BuiltinSceneId) => {
-    const fresh = clonePreset(presetId);
-    setProject((prev) => ({
-      ...fresh,
-      aspectRatio: prev.aspectRatio,
-      customImageUrl: prev.customImageUrl,
-      sourceMode: 'preset',
-    }));
-    handleSeek(0);
-    setSyncCursor(0);
-  }, [handleSeek]);
+  const handleSelectPreset = useCallback(
+    (presetId: string) => {
+      const fresh = clonePreset(presetId);
+      setProject((prev) => ({
+        ...fresh,
+        aspectRatio: prev.aspectRatio,
+      }));
+      if (fresh.defaultAudioUrl) {
+        if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
+        setAudioUrl(fresh.defaultAudioUrl);
+        setAudioName(fresh.defaultAudioName ?? USER_SONG_NAME);
+        if (audioRef.current) {
+          audioRef.current.currentTime = 0;
+        }
+      }
+      handleSeek(0);
+      setSyncCursor(0);
+    },
+    [audioUrl, handleSeek]
+  );
 
   const handleResetCurrentPreset = useCallback(() => {
-    const fresh = clonePreset(project.presetId);
+    const fresh = clonePreset(project.id);
     setProject((prev) => ({
       ...prev,
       image: fresh.image,
     }));
-  }, [project.presetId]);
+  }, [project.id]);
 
   const handleUploadImage = useCallback((file: File) => {
     const reader = new FileReader();
@@ -336,7 +350,7 @@ export default function App() {
 
   const handleUploadAudio = useCallback(
     (file: File) => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
       const url = URL.createObjectURL(file);
       setAudioUrl(url);
       setAudioName(file.name);
@@ -352,7 +366,7 @@ export default function App() {
     if (audioRef.current) {
       audioRef.current.pause();
     }
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
     setAudioUrl(null);
     setAudioName(null);
   }, [audioUrl]);
@@ -611,7 +625,7 @@ export default function App() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <PresetSidebar
           sourceMode={project.sourceMode}
-          activePresetId={project.presetId}
+          activeProjectId={project.id}
           customImageUrl={project.customImageUrl}
           audioName={audioName}
           onSelectPreset={handleSelectPreset}

@@ -1,6 +1,6 @@
 import type { StudioProject } from '../types/studio';
 
-const STORAGE_KEY = 'ascii-lyric-studio-project-v1';
+const STORAGE_KEY = 'ascii-lyric-studio-project-v2';
 
 export function saveProjectLocal(project: StudioProject): void {
   try {

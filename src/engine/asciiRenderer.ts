@@ -156,9 +156,30 @@ export class AsciiStudioEngine {
       ? `brightness(${project.image.brightness}) contrast(${project.image.contrast}) saturate(${project.image.saturation})${blurPx}${inv}`
       : 'none';
 
-    const zoom = project.image.zoom * (1 + project.motion.breathStrength * Math.sin(t * 1.4) * 0.015 + beat * 0.03);
-    const tx = (project.image.offsetX / 100) * offW;
-    const ty = (project.image.offsetY / 100) * offH;
+    const pMotion = project.motion.photoMotion ?? 'none';
+    let animZoom = 1;
+    let animTx = 0;
+    let animTy = 0;
+    let animRot = 0;
+    if (pMotion === 'float') {
+      animTy = Math.sin(t * 1.15) * offH * 0.022;
+      animTx = Math.cos(t * 0.7) * offW * 0.01;
+      animRot = Math.sin(t * 0.85) * 0.028;
+      animZoom = 1 + Math.sin(t * 1.6) * 0.022 + beat * 0.045;
+    } else if (pMotion === 'kenburns') {
+      const kPhase = Math.sin(t * 0.22) * 0.5 + 0.5;
+      animZoom = 1.0 + kPhase * 0.14;
+      animTx = Math.sin(t * 0.25) * offW * 0.024;
+      animTy = Math.cos(t * 0.19) * offH * 0.016;
+    } else if (pMotion === 'sway') {
+      animTx = Math.sin(t * 0.85) * offW * 0.018;
+      animRot = Math.sin(t * 0.65) * 0.018;
+      animZoom = 1 + beat * 0.03;
+    }
+
+    const zoom = project.image.zoom * animZoom * (1 + project.motion.breathStrength * Math.sin(t * 1.4) * 0.015 + beat * 0.025);
+    const tx = (project.image.offsetX / 100) * offW + animTx;
+    const ty = (project.image.offsetY / 100) * offH + animTy;
 
     if (project.sourceMode === 'image' && this.customImg) {
       // Cache filtered static image for zero-cost frame draws
@@ -173,12 +194,13 @@ export class AsciiStudioEngine {
         const cr = offW / offH;
         let dw = offW;
         let dh = offH;
+        // Fit whole subject cleanly without clipping wings or faces
         if (ir > cr) {
-          dh = offH;
-          dw = dh * ir;
-        } else {
           dw = offW;
           dh = dw / ir;
+        } else {
+          dh = offH;
+          dw = dh * ir;
         }
         this.filteredCtx.drawImage(this.customImg, (offW - dw) / 2, (offH - dh) / 2, dw, dh);
         this.filteredCtx.restore();
@@ -187,6 +209,7 @@ export class AsciiStudioEngine {
 
       this.offCtx.save();
       this.offCtx.translate(offW / 2 + tx, offH / 2 + ty);
+      this.offCtx.rotate(animRot);
       this.offCtx.scale((project.image.flipX ? -1 : 1) * zoom, (project.image.flipY ? -1 : 1) * zoom);
       this.offCtx.translate(-offW / 2, -offH / 2);
       this.offCtx.drawImage(this.filteredCache, 0, 0);
@@ -409,6 +432,65 @@ export class AsciiStudioEngine {
 
     ctx.drawImage(this.asciiLayer, 0, 0);
 
+    // 4b. Audio-reactive Expanding Halo Ring behind/around subject
+    if (project.motion.pulseRing) {
+      const cx = width * (0.5 + project.image.offsetX / 100);
+      const cy = height * (0.48 + project.image.offsetY / 100);
+      const maxR = Math.min(width, height) * 0.46;
+      ctx.save();
+      for (let i = 0; i < 2; i++) {
+        const ph = (t * 0.45 + i * 0.5) % 1;
+        const rr = maxR * (0.35 + ph * 0.72 + beat * 0.08);
+        ctx.strokeStyle = project.ascii.tintPrimary;
+        ctx.globalAlpha = (1 - ph) * (0.16 + beat * 0.18) * (1 - outro * 0.7);
+        ctx.lineWidth = Math.max(1.5, (1 - ph) * 3.5 * scaleRef);
+        ctx.beginPath();
+        ctx.arc(cx, cy, rr, 0, 6.28318);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 4c. Diagonal Cinematic Light Sweep gliding across ASCII artwork
+    if (project.motion.lightSweep) {
+      const sweepPos = ((t * 0.16) % 1.6) - 0.3;
+      const sx = width * sweepPos;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const lg = ctx.createLinearGradient(sx - width * 0.16, 0, sx + width * 0.16, height);
+      lg.addColorStop(0, 'rgba(255,255,255,0)');
+      lg.addColorStop(0.5, 'rgba(224,242,254,0.14)');
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+
+    // 4d. Diagonal Shooting Stars streaking softly across sky
+    if (project.motion.shootingStars) {
+      ctx.save();
+      for (let i = 0; i < 2; i++) {
+        const cycle = (t * 0.28 + i * 0.52) % 1;
+        if (cycle < 0.32) {
+          const p = cycle / 0.32;
+          const x1 = width * (0.15 + i * 0.38 + p * 0.55);
+          const y1 = height * (0.04 + i * 0.12 + p * 0.34);
+          const len = 110 * scaleRef;
+          const sg = ctx.createLinearGradient(x1, y1, x1 - len, y1 - len * 0.62);
+          sg.addColorStop(0, `rgba(255,255,255,${Math.sin(p * Math.PI) * 0.92})`);
+          sg.addColorStop(0.5, `rgba(125,211,252,${Math.sin(p * Math.PI) * 0.45})`);
+          sg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.strokeStyle = sg;
+          ctx.lineWidth = Math.max(1.8, 2.4 * scaleRef);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x1 - len, y1 - len * 0.62);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
     // 5. Ambient Particle System
     if (project.motion.particleEffect !== 'none' && project.motion.particleCount > 0) {
       this.drawAmbientParticles(ctx, width, height, project, t, scaleRef, beat);
@@ -536,6 +618,26 @@ export class AsciiStudioEngine {
         ctx.beginPath();
         ctx.arc(px, py, p.size * 1.7 * scaleRef, 0, 6.28318);
         ctx.fill();
+      } else if (effect === 'feathers') {
+        const px = ((p.x + Math.sin(t * 0.9 + p.phase) * 0.06 - t * 0.018 * speed) % 1 + 1) % 1 * w;
+        const py = ((p.y + t * (p.vy * 0.45) * speed) % 1 + 1) % 1 * h;
+        const fl = 11 * p.size * scaleRef;
+        ctx.save();
+        ctx.globalAlpha = p.alpha * 0.72;
+        ctx.translate(px, py);
+        ctx.rotate(Math.sin(t * 1.4 + p.phase) * 0.55 - 0.35);
+        ctx.beginPath();
+        ctx.moveTo(-fl, 0);
+        ctx.quadraticCurveTo(0, -fl * 0.42, fl, 0);
+        ctx.quadraticCurveTo(0, fl * 0.28, -fl, 0);
+        ctx.fill();
+        ctx.globalAlpha = p.alpha * 0.45;
+        ctx.lineWidth = Math.max(0.8, 1 * scaleRef);
+        ctx.beginPath();
+        ctx.moveTo(-fl * 1.18, fl * 0.04);
+        ctx.lineTo(fl * 0.9, -fl * 0.04);
+        ctx.stroke();
+        ctx.restore();
       }
     }
     ctx.restore();
