@@ -950,6 +950,7 @@ export default function App() {
         isOpen={codeIntroOpen}
         defaultSongTitle={project.name || 'Hơn Cả Mây Trời'}
         lyricCount={project.lines.length}
+        lyricLines={sortedLines}
         onClose={() => setCodeIntroOpen(false)}
       />
 

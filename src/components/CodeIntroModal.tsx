@@ -7,6 +7,7 @@ import {
   LINE_NUMBER_PRESETS,
   playLiveSfxHit,
   renderCodeIntroFrame,
+  type CodeIntroLyricItem,
   type CodeIntroStyleId,
 } from '../engine/codeIntroRenderer';
 
@@ -14,6 +15,7 @@ interface CodeIntroModalProps {
   isOpen: boolean;
   defaultSongTitle: string;
   lyricCount: number;
+  lyricLines: CodeIntroLyricItem[];
   onClose: () => void;
 }
 
@@ -21,6 +23,7 @@ export function CodeIntroModal({
   isOpen,
   defaultSongTitle,
   lyricCount,
+  lyricLines,
   onClose,
 }: CodeIntroModalProps) {
   const [styleId, setStyleId] = useState<CodeIntroStyleId>('vscode-python');
@@ -65,6 +68,7 @@ export function CodeIntroModal({
       filename,
       songTitle: songTitle.trim() || defaultSongTitle,
       lyricCount,
+      lyricLines,
       startLine,
       sfxEnabled,
     });
@@ -111,6 +115,7 @@ export function CodeIntroModal({
               filename,
               songTitle: songTitle.trim() || defaultSongTitle,
               lyricCount,
+              lyricLines,
               startLine,
               sfxEnabled,
             },
@@ -131,6 +136,7 @@ export function CodeIntroModal({
     songTitle,
     defaultSongTitle,
     lyricCount,
+    lyricLines,
     startLine,
     sfxEnabled,
     liveSound,
@@ -181,6 +187,7 @@ export function CodeIntroModal({
           filename: targetId === styleId ? filename : meta.defaultFile,
           songTitle: songTitle.trim() || defaultSongTitle,
           lyricCount,
+          lyricLines,
           startLine: targetId === styleId ? startLine : meta.defaultStartLine,
           sfxEnabled,
         },
@@ -212,6 +219,7 @@ export function CodeIntroModal({
             filename: preset.defaultFile,
             songTitle: songTitle.trim() || defaultSongTitle,
             lyricCount,
+            lyricLines,
             startLine: preset.defaultStartLine,
             sfxEnabled,
           },
@@ -443,7 +451,7 @@ export function CodeIntroModal({
             </label>
 
             <div className="text-[11px] text-[#8d8d9e] leading-relaxed border-t border-[#1f1f2a] pt-2.5">
-              Khi chọn dòng 142 / 298 / 420 / 864, IDE sẽ tự hiện <span className="text-[#cfcfda]">minimap, thanh cuộn & thanh trạng thái</span> như đang code thật. Tiếng gõ phím cơ, click chuột & âm báo terminal được ghép thẳng vào file MP4.
+              Mã code hiển thị trực tiếp <span className="text-[#cfcfda]">lời & mốc thời gian thật</span> của bài hát kèm thanh công cụ, tab phụ, thanh cuộn và Terminal giống VS Code thật. Tiếng gõ phím cơ & click chuột được ghép thẳng vào MP4.
             </div>
 
             {errorMsg && (
