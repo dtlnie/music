@@ -38,6 +38,12 @@ export class AsciiStudioEngine {
   private filteredCtx: CanvasRenderingContext2D;
   private filteredCacheKey = '';
 
+  // Preloaded B-roll image & filtered-frame caches for zero-flicker lyric-synced cuts
+  private brollImages = new Map<string, HTMLImageElement>();
+  private brollFiltered = new Map<string, { key: string; canvas: HTMLCanvasElement }>();
+  private sortedLinesCacheRef: LyricLine[] | null = null;
+  private sortedLinesCache: LyricLine[] = [];
+
   constructor() {
     this.offscreen = document.createElement('canvas');
     this.offCtx = this.offscreen.getContext('2d', { willReadFrequently: true })!;
@@ -109,6 +115,129 @@ export class AsciiStudioEngine {
       this.filteredCacheKey = '';
     };
     img.src = url;
+  }
+
+  public preloadImages(urls: (string | undefined | null)[]) {
+    for (const url of urls) {
+      if (!url || this.brollImages.has(url)) continue;
+      const img = new Image();
+      if (/^https?:\/\//i.test(url)) {
+        try {
+          if (new URL(url).origin !== window.location.origin) {
+            img.crossOrigin = 'anonymous';
+          }
+        } catch {
+          // Ignore malformed URLs
+        }
+      }
+      img.onload = () => {
+        this.brollFiltered.delete(url);
+      };
+      img.src = url;
+      this.brollImages.set(url, img);
+    }
+  }
+
+  private getFilteredBRoll(
+    url: string,
+    img: HTMLImageElement,
+    offW: number,
+    offH: number,
+    filterStr: string
+  ): HTMLCanvasElement {
+    const key = `${offW}x${offH}_${filterStr}`;
+    const existing = this.brollFiltered.get(url);
+    if (existing && existing.key === key) return existing.canvas;
+
+    const c = existing?.canvas ?? document.createElement('canvas');
+    c.width = offW;
+    c.height = offH;
+    const fCtx = c.getContext('2d')!;
+    fCtx.save();
+    fCtx.clearRect(0, 0, offW, offH);
+    fCtx.filter = filterStr;
+    const ir = img.width / img.height;
+    const cr = offW / offH;
+    // Use cover for matching wide shots, contain for mismatched portraits so faces/wings never crop
+    const useCover = Math.abs(ir - cr) < 0.45;
+    let dw = offW;
+    let dh = offH;
+    if (useCover ? ir > cr : ir < cr) {
+      dh = offH;
+      dw = dh * ir;
+    } else {
+      dw = offW;
+      dh = dw / ir;
+    }
+    fCtx.drawImage(img, (offW - dw) / 2, (offH - dh) / 2, dw, dh);
+    fCtx.restore();
+    this.brollFiltered.set(url, { key, canvas: c });
+    return c;
+  }
+
+  private drawBRollShot(
+    targetCtx: CanvasRenderingContext2D,
+    offW: number,
+    offH: number,
+    url: string,
+    progress: number, // 0..1 within line
+    effect: LyricLine['effect'],
+    alpha: number,
+    baseZoom: number,
+    tx: number,
+    ty: number,
+    flipX: boolean,
+    flipY: boolean,
+    filterStr: string,
+    beat: number,
+    t: number
+  ): boolean {
+    if (!this.brollImages.has(url)) {
+      this.preloadImages([url]);
+      return false;
+    }
+    const img = this.brollImages.get(url);
+    if (!img || !img.complete || img.naturalWidth === 0) return false;
+
+    const filtered = this.getFilteredBRoll(url, img, offW, offH, filterStr);
+    const p = Math.max(0, Math.min(1, progress));
+    const easeP = p * p * (3 - 2 * p);
+
+    let sZoom = 1.04;
+    let sTx = 0;
+    let sTy = 0;
+    let sRot = 0;
+    switch (effect ?? 'zoom-in') {
+      case 'zoom-in':
+        sZoom = 1.02 + easeP * 0.14 + beat * 0.04;
+        break;
+      case 'zoom-out':
+        sZoom = 1.18 - easeP * 0.14 + beat * 0.04;
+        break;
+      case 'pan-left':
+        sZoom = 1.1 + beat * 0.03;
+        sTx = (0.5 - easeP) * offW * 0.08;
+        break;
+      case 'pan-right':
+        sZoom = 1.1 + beat * 0.03;
+        sTx = (easeP - 0.5) * offW * 0.08;
+        break;
+      case 'float':
+        sZoom = 1.05 + Math.sin(t * 1.4) * 0.025 + beat * 0.04;
+        sTy = Math.sin(t * 1.2) * offH * 0.02;
+        sRot = Math.sin(t * 0.9) * 0.018;
+        break;
+    }
+
+    targetCtx.save();
+    targetCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    targetCtx.translate(offW / 2 + tx + sTx, offH / 2 + ty + sTy);
+    targetCtx.rotate(sRot);
+    targetCtx.scale((flipX ? -1 : 1) * baseZoom * sZoom, (flipY ? -1 : 1) * baseZoom * sZoom);
+    targetCtx.translate(-offW / 2, -offH / 2);
+    targetCtx.drawImage(filtered, 0, 0);
+    targetCtx.restore();
+    return true;
   }
 
   public render(
@@ -189,7 +318,111 @@ export class AsciiStudioEngine {
     const tx = (project.image.offsetX / 100) * offW + animTx;
     const ty = (project.image.offsetY / 100) * offH + animTy;
 
-    if (project.sourceMode === 'image' && this.customImg) {
+    // Check if B-roll mode has an active per-line image
+    let renderedBRoll = false;
+    if (project.brollEnabled && project.lines.length > 0) {
+      if (this.sortedLinesCacheRef !== project.lines) {
+        this.sortedLinesCacheRef = project.lines;
+        this.sortedLinesCache = [...project.lines].sort((a, b) => a.time - b.time);
+      }
+      const sorted = this.sortedLinesCache;
+      let activeIdx = -1;
+      for (let i = 0; i < sorted.length; i++) {
+        if (currentTime >= sorted[i].time) activeIdx = i;
+        else break;
+      }
+
+      // Intro shot before first lyric: show first line's image gently if available
+      if (activeIdx === -1) {
+        const firstWithImg = sorted.find((l) => l.imageUrl);
+        if (firstWithImg?.imageUrl) {
+          renderedBRoll = this.drawBRollShot(
+            this.offCtx,
+            offW,
+            offH,
+            firstWithImg.imageUrl,
+            0,
+            firstWithImg.effect ?? 'float',
+            1,
+            project.image.zoom,
+            tx,
+            ty,
+            project.image.flipX,
+            project.image.flipY,
+            filterStr,
+            beat,
+            t
+          );
+        }
+      } else {
+        const curLine = sorted[activeIdx];
+        const nextTime = sorted[activeIdx + 1]?.time ?? project.duration;
+        const shotDur = Math.max(0.8, nextTime - curLine.time);
+        const age = currentTime - curLine.time;
+        const lineProg = Math.min(1, Math.max(0, age / shotDur));
+        const fadeDur = 0.42;
+
+        // Find most recent line with an imageUrl at or before activeIdx
+        let curImgIdx = activeIdx;
+        while (curImgIdx >= 0 && !sorted[curImgIdx].imageUrl) curImgIdx--;
+
+        if (curImgIdx >= 0 && sorted[curImgIdx].imageUrl) {
+          const curShot = sorted[curImgIdx];
+          const shotAge = currentTime - curShot.time;
+          // Crossfade from previous distinct B-roll shot
+          let prevImgIdx = curImgIdx - 1;
+          while (prevImgIdx >= 0 && !sorted[prevImgIdx].imageUrl) prevImgIdx--;
+          const prevShot = prevImgIdx >= 0 ? sorted[prevImgIdx] : null;
+          const xfade =
+            prevShot && prevShot.imageUrl !== curShot.imageUrl && shotAge < fadeDur
+              ? Math.max(0, Math.min(1, shotAge / fadeDur))
+              : 1;
+          const easedXfade = xfade * xfade * (3 - 2 * xfade);
+
+          if (prevShot?.imageUrl && easedXfade < 1) {
+            this.drawBRollShot(
+              this.offCtx,
+              offW,
+              offH,
+              prevShot.imageUrl,
+              1,
+              prevShot.effect ?? 'zoom-out',
+              1 - easedXfade,
+              project.image.zoom,
+              tx,
+              ty,
+              project.image.flipX,
+              project.image.flipY,
+              filterStr,
+              beat,
+              t
+            );
+          }
+
+          renderedBRoll = this.drawBRollShot(
+            this.offCtx,
+            offW,
+            offH,
+            curShot.imageUrl!,
+            lineProg,
+            curShot.effect,
+            easedXfade,
+            project.image.zoom,
+            tx,
+            ty,
+            project.image.flipX,
+            project.image.flipY,
+            filterStr,
+            beat,
+            t
+          );
+        }
+      }
+    }
+
+    if (renderedBRoll) {
+      // B-roll already drawn onto offCtx
+    } else if (project.sourceMode === 'image' && this.customImg) {
       // Cache filtered static image for zero-cost frame draws
       const cacheKey = `${this.customImgUrl?.slice(0, 64)}_${offW}x${offH}_${filterStr}`;
       if (this.filteredCacheKey !== cacheKey) {

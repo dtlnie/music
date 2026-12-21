@@ -36,7 +36,7 @@ function pickSupportedMimeType(): { mimeType: string; ext: string } {
 }
 
 export default function App() {
-  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-doves'));
+  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-broll'));
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(() => {
@@ -91,10 +91,17 @@ export default function App() {
     engineRef.current = new AsciiStudioEngine();
   }
 
-  // Keep engine synced with custom image URL
+  // Keep engine synced with custom image URL & preload all B-roll shots
   useEffect(() => {
     engineRef.current?.setCustomImage(project.customImageUrl);
   }, [project.customImageUrl]);
+
+  useEffect(() => {
+    const urls = project.lines.map((l) => l.imageUrl).filter(Boolean);
+    if (urls.length > 0) {
+      engineRef.current?.preloadImages(urls);
+    }
+  }, [project.lines]);
 
   // Persist project changes locally (debounced)
   useEffect(() => {
@@ -350,6 +357,9 @@ export default function App() {
   }, []);
   const updateLines = useCallback((lines: LyricLine[]) => {
     setProject((p) => ({ ...p, lines }));
+  }, []);
+  const updateBrollEnabled = useCallback((enabled: boolean) => {
+    setProject((p) => ({ ...p, brollEnabled: enabled }));
   }, []);
 
   const handleSelectPreset = useCallback(
@@ -799,6 +809,7 @@ export default function App() {
           onUpdateMotion={updateMotion}
           onUpdateDuration={(dur) => setProject((p) => ({ ...p, duration: dur }))}
           onUpdateLines={updateLines}
+          onUpdateBrollEnabled={updateBrollEnabled}
           onResetCurrentPreset={handleResetCurrentPreset}
           onSeek={handleSeek}
         />

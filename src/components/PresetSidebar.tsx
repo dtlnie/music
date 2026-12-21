@@ -159,7 +159,7 @@ export function PresetSidebar({
       <div className="flex-1 overflow-y-auto studio-scroll p-3.5 space-y-4">
         <div className="space-y-2">
           <div className="px-1 text-xs font-medium text-[#7dd3fc]">
-            Bộ 3 mẫu cho nhạc của bạn
+            Bộ mẫu cho nhạc của bạn
           </div>
           {songPresets.map(renderPresetCard)}
         </div>

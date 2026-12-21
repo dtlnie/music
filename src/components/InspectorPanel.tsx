@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { ASCII_FONTS, CHARSET_PRESETS, LYRIC_FONTS } from '../data/presets';
 import type {
   AsciiSettings,
+  BRollEffect,
   ColorMode,
   ImageSettings,
   LyricAnimation,
@@ -38,6 +39,7 @@ interface InspectorPanelProps {
   onUpdateMotion: (patch: Partial<MotionSettings>) => void;
   onUpdateDuration: (dur: number) => void;
   onUpdateLines: (lines: LyricLine[]) => void;
+  onUpdateBrollEnabled: (enabled: boolean) => void;
   onResetCurrentPreset: () => void;
   onSeek: (time: number) => void;
 }
@@ -161,12 +163,25 @@ export function InspectorPanel({
   onUpdateMotion,
   onUpdateDuration,
   onUpdateLines,
+  onUpdateBrollEnabled,
   onResetCurrentPreset,
   onSeek,
 }: InspectorPanelProps) {
   const [tab, setTab] = useState<TabId>('lyrics');
   const [showImportBox, setShowImportBox] = useState(false);
   const [lrcDraft, setLrcDraft] = useState('');
+
+  const handleUploadLineImage = (lineId: string, file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      onUpdateLines(
+        project.lines.map((l) => (l.id === lineId ? { ...l, imageUrl: dataUrl } : l))
+      );
+      if (!project.brollEnabled) onUpdateBrollEnabled(true);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleApplyLrc = () => {
     const parsed = parseLrcOrText(lrcDraft, project.duration);
@@ -543,6 +558,11 @@ export function InspectorPanel({
               checked={project.lyrics.enabled}
               onChange={(v) => onUpdateLyrics({ enabled: v })}
             />
+            <ToggleRow
+              label="Đổi ảnh B-Roll theo từng câu"
+              checked={Boolean(project.brollEnabled)}
+              onChange={onUpdateBrollEnabled}
+            />
 
             <div className="border-t border-[#1d1d26] pt-4 space-y-3">
               <div className="text-xs font-medium text-white">Phông chữ & Kiểu dáng</div>
@@ -898,6 +918,69 @@ export function InspectorPanel({
                           }
                           className="w-full px-2 py-0.5 rounded bg-transparent border border-dashed border-[#242430] text-[11px] text-[#a8a8b8] placeholder:text-[#555566] focus:outline-none focus:border-[#38bdf8]"
                         />
+                        <div className="flex items-center gap-1.5 pt-1">
+                          {line.imageUrl ? (
+                            <img
+                              src={line.imageUrl}
+                              alt=""
+                              className="w-10 h-6 rounded object-cover border border-[#2d2d3b] shrink-0 bg-black"
+                            />
+                          ) : (
+                            <div className="w-10 h-6 rounded border border-dashed border-[#2d2d3b] flex items-center justify-center shrink-0">
+                              <ImageIcon className="w-3 h-3 text-[#5c5c6e]" />
+                            </div>
+                          )}
+                          <label className="px-2 py-0.5 rounded bg-[#1b1b24] border border-[#2b2b38] text-[10.5px] text-[#cfd0dc] hover:text-white hover:border-[#38bdf8]/60 cursor-pointer whitespace-nowrap">
+                            <span>{line.imageUrl ? 'Đổi ảnh' : 'Gán ảnh'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleUploadLineImage(line.id, f);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {line.imageUrl && (
+                            <>
+                              <select
+                                value={line.effect ?? 'zoom-in'}
+                                onChange={(e) =>
+                                  onUpdateLines(
+                                    project.lines.map((l) =>
+                                      l.id === line.id
+                                        ? { ...l, effect: e.target.value as BRollEffect }
+                                        : l
+                                    )
+                                  )
+                                }
+                                className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-[#0c0c10] border border-[#252530] text-[10.5px] text-[#b4b4c4] focus:outline-none focus:border-[#38bdf8]"
+                              >
+                                <option value="zoom-in">Zoom vào</option>
+                                <option value="zoom-out">Zoom ra</option>
+                                <option value="pan-left">Lia trái</option>
+                                <option value="pan-right">Lia phải</option>
+                                <option value="float">Lơ lửng</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateLines(
+                                    project.lines.map((l) =>
+                                      l.id === line.id ? { ...l, imageUrl: undefined } : l
+                                    )
+                                  )
+                                }
+                                title="Gỡ ảnh B-roll"
+                                className="text-[10.5px] text-[#707080] hover:text-rose-400 px-1 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

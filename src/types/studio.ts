@@ -50,11 +50,15 @@ export type LyricTextStyle = 'smooth' | 'pixel' | 'ascii';
 
 export type TransitionMode = 'none' | 'assemble' | 'bloom' | 'dissolve';
 
+export type BRollEffect = 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'float';
+
 export interface LyricLine {
   id: string;
   time: number; // seconds
   text: string;
   highlight?: string; // optional word/phrase to tint with accent color
+  imageUrl?: string; // optional B-roll image matched to this lyric line
+  effect?: BRollEffect; // optional camera motion for this B-roll shot
 }
 
 export interface ImageSettings {
@@ -147,6 +151,7 @@ export interface StudioProject {
   lines: LyricLine[];
   defaultAudioUrl?: string;
   defaultAudioName?: string;
+  brollEnabled?: boolean;
 }
 
 export interface StudioPresetMeta {
