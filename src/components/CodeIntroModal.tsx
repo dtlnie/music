@@ -1,8 +1,11 @@
-import { CheckCircle2, Code2, Download, Loader2, X } from 'lucide-react';
+import { CheckCircle2, Code2, Download, Loader2, Volume2, VolumeX, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
+  buildIntroSfxEvents,
   CODE_INTRO_PRESETS,
   exportCodeIntroMp4,
+  LINE_NUMBER_PRESETS,
+  playLiveSfxHit,
   renderCodeIntroFrame,
   type CodeIntroStyleId,
 } from '../engine/codeIntroRenderer';
@@ -23,6 +26,9 @@ export function CodeIntroModal({
   const [styleId, setStyleId] = useState<CodeIntroStyleId>('vscode-python');
   const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16'>('16:9');
   const [duration, setDuration] = useState<number>(5);
+  const [startLine, setStartLine] = useState<number>(298);
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(true);
+  const [liveSound, setLiveSound] = useState<boolean>(false);
   const [songTitle, setSongTitle] = useState(defaultSongTitle);
   const [filename, setFilename] = useState('hon_ca_may_troi.py');
   const [exportingId, setExportingId] = useState<string | null>(null);
@@ -31,21 +37,60 @@ export function CodeIntroModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sfxCtxRef = useRef<AudioContext | null>(null);
+  const lastLoopRef = useRef<number>(-1);
+  const playedEventsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     if (isOpen) {
       setSongTitle(defaultSongTitle);
       setErrorMsg(null);
+    } else {
+      setLiveSound(false);
     }
   }, [isOpen, defaultSongTitle]);
 
-  // Live looping preview of the selected Code-Run Intro clip
+  // Live looping preview + optional real-time mechanical typing/click SFX
   useEffect(() => {
     if (!isOpen) return;
     let rafId = 0;
     const start = performance.now();
+    lastLoopRef.current = -1;
+    playedEventsRef.current.clear();
+
+    const sfxEvents = buildIntroSfxEvents({
+      styleId,
+      aspectRatio,
+      duration,
+      filename,
+      songTitle: songTitle.trim() || defaultSongTitle,
+      lyricCount,
+      startLine,
+      sfxEnabled,
+    });
+
     const tick = (now: number) => {
       const canvas = canvasRef.current;
+      const loopDur = duration + 0.7;
+      const totalElapsed = (now - start) / 1000;
+      const loopIdx = Math.floor(totalElapsed / loopDur);
+      const elapsed = totalElapsed % loopDur;
+
+      if (loopIdx !== lastLoopRef.current) {
+        lastLoopRef.current = loopIdx;
+        playedEventsRef.current.clear();
+      }
+
+      if (liveSound && sfxEnabled && sfxCtxRef.current && sfxCtxRef.current.state === 'running') {
+        for (let i = 0; i < sfxEvents.length; i++) {
+          const ev = sfxEvents[i];
+          if (!playedEventsRef.current.has(i) && elapsed >= ev.time && elapsed < ev.time + 0.12) {
+            playedEventsRef.current.add(i);
+            playLiveSfxHit(sfxCtxRef.current, ev.kind);
+          }
+        }
+      }
+
       if (canvas) {
         const targetW = aspectRatio === '9:16' ? 540 : 960;
         const targetH = aspectRatio === '9:16' ? 960 : 540;
@@ -55,8 +100,6 @@ export function CodeIntroModal({
         }
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          const loopDur = duration + 0.7;
-          const elapsed = ((now - start) / 1000) % loopDur;
           renderCodeIntroFrame(
             ctx,
             targetW,
@@ -68,6 +111,8 @@ export function CodeIntroModal({
               filename,
               songTitle: songTitle.trim() || defaultSongTitle,
               lyricCount,
+              startLine,
+              sfxEnabled,
             },
             Math.min(duration, elapsed)
           );
@@ -77,20 +122,54 @@ export function CodeIntroModal({
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [isOpen, styleId, aspectRatio, duration, filename, songTitle, defaultSongTitle, lyricCount]);
+  }, [
+    isOpen,
+    styleId,
+    aspectRatio,
+    duration,
+    filename,
+    songTitle,
+    defaultSongTitle,
+    lyricCount,
+    startLine,
+    sfxEnabled,
+    liveSound,
+  ]);
 
   if (!isOpen) return null;
+
+  const ensureLiveAudio = () => {
+    if (!sfxCtxRef.current) {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) sfxCtxRef.current = new Ctx();
+    }
+    if (sfxCtxRef.current && sfxCtxRef.current.state === 'suspended') {
+      sfxCtxRef.current.resume().catch(() => {});
+    }
+  };
+
+  const handleToggleLiveSound = () => {
+    ensureLiveAudio();
+    setLiveSound((v) => !v);
+    if (!sfxEnabled) setSfxEnabled(true);
+  };
 
   const handleSelectPreset = (id: CodeIntroStyleId) => {
     setStyleId(id);
     const meta = CODE_INTRO_PRESETS.find((p) => p.id === id);
-    if (meta) setFilename(meta.defaultFile);
+    if (meta) {
+      setFilename(meta.defaultFile);
+      setStartLine(meta.defaultStartLine);
+    }
   };
 
   const handleDownloadOne = async (targetId: CodeIntroStyleId) => {
     const meta = CODE_INTRO_PRESETS.find((p) => p.id === targetId);
     if (!meta || exportingId) return;
     setErrorMsg(null);
+    setLiveSound(false);
     setExportingId(targetId);
     setProgress(0);
     try {
@@ -102,6 +181,8 @@ export function CodeIntroModal({
           filename: targetId === styleId ? filename : meta.defaultFile,
           songTitle: songTitle.trim() || defaultSongTitle,
           lyricCount,
+          startLine: targetId === styleId ? startLine : meta.defaultStartLine,
+          sfxEnabled,
         },
         setProgress
       );
@@ -117,6 +198,7 @@ export function CodeIntroModal({
   const handleDownloadAll = async () => {
     if (exportingId) return;
     setErrorMsg(null);
+    setLiveSound(false);
     for (const preset of CODE_INTRO_PRESETS) {
       setStyleId(preset.id);
       setExportingId(preset.id);
@@ -130,6 +212,8 @@ export function CodeIntroModal({
             filename: preset.defaultFile,
             songTitle: songTitle.trim() || defaultSongTitle,
             lyricCount,
+            startLine: preset.defaultStartLine,
+            sfxEnabled,
           },
           setProgress
         );
@@ -145,13 +229,13 @@ export function CodeIntroModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl max-h-[92vh] rounded-xl border border-[#282834] bg-[#101016] shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-5xl max-h-[92vh] rounded-xl border border-[#282834] bg-[#101016] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[#1f1f2a] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <Code2 className="w-4 h-4 text-[#38bdf8]" />
             <h2 className="text-[15px] font-semibold text-white">
-              Clip mở đầu bấm Code chạy (tải về ghép)
+              Clip mở đầu bấm Code chạy (6 bản · có tiếng gõ phím)
             </h2>
           </div>
           {!exportingId && (
@@ -166,17 +250,33 @@ export function CodeIntroModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto studio-scroll p-5 grid grid-cols-1 md:grid-cols-[1fr_290px] gap-5">
-          {/* Left: Live preview + 4 preset cards */}
+        <div className="flex-1 overflow-y-auto studio-scroll p-5 grid grid-cols-1 md:grid-cols-[1fr_300px] gap-5">
+          {/* Left: Live preview + 6 preset cards */}
           <div className="space-y-4 min-w-0">
-            <div className="rounded-lg border border-[#232330] bg-black overflow-hidden flex items-center justify-center h-[290px] md:h-[320px]">
+            <div className="relative rounded-lg border border-[#232330] bg-black overflow-hidden flex items-center justify-center h-[280px] md:h-[320px]">
               <canvas
                 ref={canvasRef}
                 className="max-w-full max-h-full object-contain block"
               />
+              <button
+                type="button"
+                onClick={handleToggleLiveSound}
+                className={`absolute bottom-3 right-3 px-2.5 py-1.5 rounded-md text-[11px] font-medium flex items-center gap-1.5 border backdrop-blur-md cursor-pointer transition-colors ${
+                  liveSound && sfxEnabled
+                    ? 'bg-[#132a38]/90 border-[#38bdf8]/70 text-[#7dd3fc]'
+                    : 'bg-[#0e0e14]/85 border-[#2c2c38] text-[#cfcfda] hover:text-white'
+                }`}
+              >
+                {liveSound && sfxEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5" />
+                )}
+                <span>{liveSound && sfxEnabled ? 'Đang nghe SFX' : 'Nghe thử tiếng'}</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {CODE_INTRO_PRESETS.map((preset) => {
                 const active = styleId === preset.id;
                 const isBusy = exportingId === preset.id;
@@ -190,15 +290,18 @@ export function CodeIntroModal({
                         : 'border-[#22222d] bg-[#15151d] hover:border-[#343444]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white truncate">
-                          {preset.title}
-                        </div>
-                        <div className="text-[11px] text-[#8e8e9e] truncate mt-0.5">
-                          {preset.subtitle}
-                        </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white truncate">
+                        {preset.title}
                       </div>
+                      <div className="text-[10.5px] text-[#8e8e9e] truncate mt-0.5">
+                        {preset.subtitle}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-mono text-[#7c7c8e]">
+                        {preset.defaultStartLine > 1 ? `Ln ${preset.defaultStartLine}+` : 'Terminal'}
+                      </span>
                       <button
                         type="button"
                         disabled={Boolean(exportingId)}
@@ -206,7 +309,7 @@ export function CodeIntroModal({
                           e.stopPropagation();
                           handleDownloadOne(preset.id);
                         }}
-                        className="px-2.5 py-1 rounded bg-[#232330] hover:bg-[#38bdf8] hover:text-[#041018] text-[11px] font-medium text-white shrink-0 flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                        className="px-2 py-1 rounded bg-[#232330] hover:bg-[#38bdf8] hover:text-[#041018] text-[10.5px] font-medium text-white shrink-0 flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {isBusy ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -223,7 +326,7 @@ export function CodeIntroModal({
           </div>
 
           {/* Right: Customization */}
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             <div className="space-y-1.5">
               <span className="text-xs text-[#a8a8b8]">Khung hình</span>
               <div className="grid grid-cols-2 gap-2">
@@ -245,6 +348,41 @@ export function CodeIntroModal({
               </div>
             </div>
 
+            {styleId !== 'macos-terminal' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-[#a8a8b8]">Bắt đầu từ dòng số</span>
+                  <span className="font-mono text-[#7dd3fc]">Ln {startLine}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {LINE_NUMBER_PRESETS.map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      disabled={Boolean(exportingId)}
+                      onClick={() => setStartLine(num)}
+                      className={`px-2 py-1 rounded text-[11px] font-mono border cursor-pointer ${
+                        startLine === num
+                          ? 'bg-[#1a2c38] border-[#38bdf8] text-white'
+                          : 'bg-[#17171f] border-[#262632] text-[#a0a0b0] hover:text-white'
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={9999}
+                    value={startLine}
+                    disabled={Boolean(exportingId)}
+                    onChange={(e) => setStartLine(Math.max(1, Math.min(9999, parseInt(e.target.value, 10) || 1)))}
+                    className="w-16 px-2 py-1 rounded bg-[#16161e] border border-[#282834] text-[11px] font-mono text-white focus:outline-none focus:border-[#38bdf8]"
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <span className="text-xs text-[#a8a8b8]">Thời lượng đoạn mở đầu</span>
               <div className="grid grid-cols-3 gap-2">
@@ -265,6 +403,22 @@ export function CodeIntroModal({
                 ))}
               </div>
             </div>
+
+            <button
+              type="button"
+              disabled={Boolean(exportingId)}
+              onClick={() => setSfxEnabled((v) => !v)}
+              className="w-full flex items-center justify-between py-1.5 text-xs text-[#d4d4e0] hover:text-white cursor-pointer"
+            >
+              <span>Ghép tiếng gõ phím & nhấp chuột</span>
+              <span
+                className={`w-8 h-[18px] rounded-full p-0.5 flex items-center transition-colors ${
+                  sfxEnabled ? 'bg-[#38bdf8] justify-end' : 'bg-[#2a2a36] justify-start'
+                }`}
+              >
+                <span className="w-3.5 h-3.5 rounded-full bg-white" />
+              </span>
+            </button>
 
             <label className="block space-y-1.5">
               <span className="text-xs text-[#a8a8b8]">Tên tệp code hiển thị</span>
@@ -288,8 +442,8 @@ export function CodeIntroModal({
               />
             </label>
 
-            <div className="text-[11.5px] text-[#8d8d9e] leading-relaxed border-t border-[#1f1f2a] pt-3">
-              Mỗi bản xuất ra là clip Full HD <span className="font-mono text-white">MP4</span> kết thúc bằng màn hình đen hoàn toàn — bạn tải về rồi nối thẳng vào đầu video ASCII trong CapCut hoặc TikTok.
+            <div className="text-[11px] text-[#8d8d9e] leading-relaxed border-t border-[#1f1f2a] pt-2.5">
+              Khi chọn dòng 142 / 298 / 420 / 864, IDE sẽ tự hiện <span className="text-[#cfcfda]">minimap, thanh cuộn & thanh trạng thái</span> như đang code thật. Tiếng gõ phím cơ, click chuột & âm báo terminal được ghép thẳng vào file MP4.
             </div>
 
             {errorMsg && (
@@ -343,7 +497,7 @@ export function CodeIntroModal({
               ) : (
                 <Download className="w-3.5 h-3.5" />
               )}
-              <span>{exportingId ? `Đang xuất ${Math.round(progress * 100)}%` : 'Tải cả 4 bản MP4'}</span>
+              <span>{exportingId ? `Đang xuất ${Math.round(progress * 100)}%` : 'Tải cả 6 bản MP4'}</span>
             </button>
           </div>
         </div>
