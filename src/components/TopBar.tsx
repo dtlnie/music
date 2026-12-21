@@ -1,4 +1,5 @@
-import { Camera, Download, FolderOpen, Save } from 'lucide-react';
+import { Camera, Download, FolderOpen, RotateCcw, Save } from 'lucide-react';
+import { useState } from 'react';
 import { ASPECT_RATIOS } from '../data/presets';
 import type { AspectRatioId } from '../types/studio';
 
@@ -8,6 +9,7 @@ interface TopBarProps {
   onSnapshotPng: () => void;
   onSaveProject: () => void;
   onImportProject: () => void;
+  onFactoryReset: () => void;
   onOpenExport: () => void;
 }
 
@@ -17,10 +19,13 @@ export function TopBar({
   onSnapshotPng,
   onSaveProject,
   onImportProject,
+  onFactoryReset,
   onOpenExport,
 }: TopBarProps) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
   return (
-    <header className="h-14 shrink-0 px-5 border-b border-[#1f1f26] bg-[#0d0d11] flex items-center justify-between gap-6">
+    <header className="h-14 shrink-0 px-5 border-b border-[#1f1f26] bg-[#0d0d11] flex items-center justify-between gap-6 relative z-30">
       {/* Zone 1: Brand wordmark */}
       <div className="flex items-center shrink-0">
         <span className="text-[15px] font-semibold tracking-tight text-white whitespace-nowrap shrink-0">
@@ -50,7 +55,44 @@ export function TopBar({
       </div>
 
       {/* Zone 3: Actions */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 relative">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setConfirmOpen((v) => !v)}
+            title="Khôi phục lại cài đặt gốc"
+            className="px-2.5 py-1.5 rounded-md text-xs text-[#b4b4c2] hover:text-rose-300 hover:bg-[#1a1a22] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Khôi phục gốc</span>
+          </button>
+          {confirmOpen && (
+            <div className="absolute right-0 top-full mt-2 w-64 p-3 rounded-lg bg-[#14141c] border border-[#2d2d3b] shadow-2xl space-y-2.5 z-50">
+              <div className="text-xs text-[#e6e6f0] leading-relaxed">
+                Khôi phục toàn bộ cài đặt, lời bài hát và ảnh B-Roll về mặc định ban đầu?
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmOpen(false)}
+                  className="px-2.5 py-1 rounded text-[11px] text-[#a0a0b0] hover:text-white cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmOpen(false);
+                    onFactoryReset();
+                  }}
+                  className="px-3 py-1 rounded text-[11px] font-medium bg-rose-500 text-white hover:bg-rose-400 cursor-pointer"
+                >
+                  Khôi phục
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <button
           type="button"
           onClick={onImportProject}

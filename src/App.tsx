@@ -17,7 +17,8 @@ import type {
   MotionSettings,
   StudioProject,
 } from './types/studio';
-import { downloadProjectJson, loadProjectLocal, saveProjectLocal } from './utils/storage';
+import { exportVideoOfflineMp4 } from './utils/exportVideo';
+import { clearProjectLocal, downloadProjectJson, loadProjectLocal, saveProjectLocal } from './utils/storage';
 
 function pickSupportedMimeType(): { mimeType: string; ext: string } {
   const candidates = [
@@ -55,10 +56,12 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [lastSavedFile, setLastSavedFile] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [syncCursor, setSyncCursor] = useState(0);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Refs for smooth 60fps loop without React re-render stalls
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -79,7 +82,7 @@ export default function App() {
 
   // Export refs
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const exportAbortRef = useRef<boolean>(false);
+  const exportSignalRef = useRef<{ aborted: boolean }>({ aborted: false });
   const exportRafRef = useRef<number | null>(null);
   const importJsonRef = useRef<HTMLInputElement>(null);
 
@@ -498,27 +501,117 @@ export default function App() {
     reader.readAsText(file);
   }, [handleSeek]);
 
-  // Real client-side video export using MediaRecorder
+  const handleFactoryReset = useCallback(() => {
+    clearProjectLocal();
+    const fresh = clonePreset('song-broll');
+    if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      try {
+        audioRef.current.currentTime = 0;
+      } catch {
+        // Ignore seek before metadata loaded
+      }
+    }
+    setProject(fresh);
+    setAudioUrl(fresh.defaultAudioUrl ?? USER_SONG_URL);
+    setAudioName(fresh.defaultAudioName ?? USER_SONG_NAME);
+    setIsMuted(false);
+    setAudioPlaying(false);
+    setAudioError(null);
+    setSyncCursor(0);
+    timeRef.current = 0;
+    setCurrentTime(0);
+    setIsPlaying(true);
+    setToastMsg('Đã khôi phục cài đặt gốc');
+    window.setTimeout(() => setToastMsg(null), 2600);
+  }, [audioUrl]);
+
+  // High-quality offline WebCodecs MP4 export (zero dropped frames), with optimized MediaRecorder fallback
   const handleStartExport = useCallback(
     async (options: ExportOptions) => {
       if (!engineRef.current) return;
-      if (typeof MediaRecorder === 'undefined') {
-        setExportError('Trình duyệt này chưa hỗ trợ ghi video trực tiếp. Hãy thử Chrome hoặc Edge.');
-        return;
-      }
 
       setExportError(null);
       setLastSavedFile(null);
       setIsExporting(true);
       setIsPlaying(false);
       setExportProgress(0);
-      exportAbortRef.current = false;
+      setExportStatus('Đang khởi tạo bộ xuất video...');
+      exportSignalRef.current = { aborted: false };
+      if (audioRef.current) audioRef.current.pause();
 
       const proj = projectRef.current;
       const spec = ASPECT_RATIOS.find((a) => a.id === proj.aspectRatio) ?? ASPECT_RATIOS[0];
       const scale = options.resolution === '1080p' ? 1.5 : 1;
-      const outW = Math.round(spec.width * scale);
-      const outH = Math.round(spec.height * scale);
+      const outW = Math.round((spec.width * scale) / 2) * 2;
+      const outH = Math.round((spec.height * scale) / 2) * 2;
+      const previewCtx = canvasRef.current?.getContext('2d') ?? null;
+
+      // 1) Preferred path: Offline WebCodecs + mp4-muxer (100% crisp, ZERO dropped frames!)
+      if (typeof VideoEncoder !== 'undefined') {
+        try {
+          const result = await exportVideoOfflineMp4(
+            engineRef.current,
+            proj,
+            outW,
+            outH,
+            options,
+            audioUrl,
+            {
+              signal: exportSignalRef.current,
+              onProgress: (p, label) => {
+                setExportProgress(p);
+                if (label) setExportStatus(label);
+              },
+              onPreviewFrame: (srcCanvas) => {
+                if (previewCtx && canvasRef.current) {
+                  previewCtx.drawImage(
+                    srcCanvas,
+                    0,
+                    0,
+                    canvasRef.current.width,
+                    canvasRef.current.height
+                  );
+                }
+              },
+            }
+          );
+
+          if (exportSignalRef.current.aborted) {
+            setIsExporting(false);
+            setExportProgress(0);
+            setExportStatus(null);
+            return;
+          }
+
+          if (result) {
+            setLastSavedFile(result.filename);
+            setIsExporting(false);
+            setExportProgress(0);
+            setExportStatus(null);
+            return;
+          }
+        } catch (err) {
+          if (exportSignalRef.current.aborted) {
+            setIsExporting(false);
+            setExportProgress(0);
+            setExportStatus(null);
+            return;
+          }
+          // Fall through cleanly to MediaRecorder fallback on unexpected encoder errors
+          console.warn('WebCodecs MP4 export fallback:', err);
+        }
+      }
+
+      // 2) Fallback: Optimized MediaRecorder (throttled UI, high bitrate)
+      if (typeof MediaRecorder === 'undefined') {
+        setIsExporting(false);
+        setExportStatus(null);
+        setExportError('Trình duyệt này chưa hỗ trợ xuất video. Hãy mở bằng Chrome hoặc Edge.');
+        return;
+      }
+      setExportStatus('Đang ghi video (chế độ tương thích)...');
 
       const exportCanvas = document.createElement('canvas');
       exportCanvas.width = outW;
@@ -581,7 +674,7 @@ export default function App() {
 
       const finishPromise = new Promise<void>((resolve) => {
         recorder.onstop = () => {
-          if (!exportAbortRef.current && chunks.length > 0) {
+          if (!exportSignalRef.current.aborted && chunks.length > 0) {
             const blob = new Blob(chunks, { type: mimeType });
             const url = URL.createObjectURL(blob);
             const filename = `${proj.name.toLowerCase().replace(/\s+/g, '-') || 'ascii-video'}-${options.resolution}.${ext}`;
@@ -606,12 +699,12 @@ export default function App() {
         await audioEl.play().catch(() => {});
       }
 
-      recorder.start(200);
+      recorder.start(250);
       const startWall = performance.now();
-      const previewCtx = canvasRef.current?.getContext('2d') ?? null;
+      let lastUiMs = 0;
 
       const drawStep = () => {
-        if (exportAbortRef.current) {
+        if (exportSignalRef.current.aborted) {
           if (audioEl) audioEl.pause();
           if (recorder.state !== 'inactive') recorder.stop();
           return;
@@ -623,12 +716,14 @@ export default function App() {
         const clampedT = Math.min(proj.duration, elapsedSec);
         engineRef.current?.render(eCtx, outW, outH, proj, clampedT, readAudioEnergy(), false);
 
-        // Mirror progress frame onto main stage canvas
-        if (previewCtx && canvasRef.current) {
-          previewCtx.drawImage(exportCanvas, 0, 0, canvasRef.current.width, canvasRef.current.height);
+        const nowMs = performance.now();
+        if (nowMs - lastUiMs > 180) {
+          lastUiMs = nowMs;
+          if (previewCtx && canvasRef.current) {
+            previewCtx.drawImage(exportCanvas, 0, 0, canvasRef.current.width, canvasRef.current.height);
+          }
+          setExportProgress(Math.min(1, clampedT / Math.max(0.1, proj.duration)));
         }
-
-        setExportProgress(Math.min(1, clampedT / Math.max(0.1, proj.duration)));
         timeRef.current = clampedT;
 
         if (elapsedSec >= proj.duration || (usingAudio && audioEl?.ended)) {
@@ -646,12 +741,13 @@ export default function App() {
       canvasStream.getTracks().forEach((tr) => tr.stop());
       setIsExporting(false);
       setExportProgress(0);
+      setExportStatus(null);
     },
     [audioUrl, ensureAudioGraph, readAudioEnergy]
   );
 
   const handleCancelExport = useCallback(() => {
-    exportAbortRef.current = true;
+    exportSignalRef.current.aborted = true;
     if (exportRafRef.current) cancelAnimationFrame(exportRafRef.current);
     if (audioRef.current) audioRef.current.pause();
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
@@ -659,6 +755,7 @@ export default function App() {
     }
     setIsExporting(false);
     setExportProgress(0);
+    setExportStatus(null);
   }, []);
 
   const handleStageDrop = useCallback(
@@ -720,9 +817,11 @@ export default function App() {
         onSnapshotPng={handleSnapshotPng}
         onSaveProject={() => downloadProjectJson(project)}
         onImportProject={() => importJsonRef.current?.click()}
+        onFactoryReset={handleFactoryReset}
         onOpenExport={() => {
           setExportError(null);
           setLastSavedFile(null);
+          setExportStatus(null);
           setExportOpen(true);
         }}
       />
@@ -836,12 +935,19 @@ export default function App() {
         hasAudio={Boolean(audioUrl)}
         isExporting={isExporting}
         exportProgress={exportProgress}
+        exportStatus={exportStatus}
         exportError={exportError}
         lastSavedFile={lastSavedFile}
         onClose={() => setExportOpen(false)}
         onStartExport={handleStartExport}
         onCancelExport={handleCancelExport}
       />
+
+      {toastMsg && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-md bg-[#161c24]/95 border border-[#38bdf8]/50 text-xs font-medium text-white shadow-xl backdrop-blur-md pointer-events-none">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }

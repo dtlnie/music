@@ -9,6 +9,7 @@ interface ExportModalProps {
   hasAudio: boolean;
   isExporting: boolean;
   exportProgress: number; // 0..1
+  exportStatus: string | null;
   exportError: string | null;
   lastSavedFile: string | null;
   onClose: () => void;
@@ -22,15 +23,16 @@ export function ExportModal({
   hasAudio,
   isExporting,
   exportProgress,
+  exportStatus,
   exportError,
   lastSavedFile,
   onClose,
   onStartExport,
   onCancelExport,
 }: ExportModalProps) {
-  const [resolution, setResolution] = useState<'720p' | '1080p'>('720p');
+  const [resolution, setResolution] = useState<'720p' | '1080p'>('1080p');
   const [fps, setFps] = useState<30 | 60>(30);
-  const [bitrateMbps, setBitrateMbps] = useState<number>(6);
+  const [bitrateMbps, setBitrateMbps] = useState<number>(16);
   const [includeAudio, setIncludeAudio] = useState<boolean>(true);
 
   if (!isOpen) return null;
@@ -102,9 +104,9 @@ export function ExportModal({
                 <input
                   type="range"
                   className="studio-slider"
-                  min={2}
-                  max={14}
-                  step={1}
+                  min={6}
+                  max={28}
+                  step={2}
                   value={bitrateMbps}
                   onChange={(e) => setBitrateMbps(Number(e.target.value))}
                 />
@@ -128,9 +130,8 @@ export function ExportModal({
               )}
 
               <div className="text-[11.5px] text-[#8d8d9e] pt-1 leading-relaxed">
-                Video sẽ chạy thực tế từ <span className="font-mono text-white">00:00</span> đến{' '}
-                <span className="font-mono text-white">{formatTime(duration)}</span> và tự động tải về
-                dưới dạng tệp MP4 hoặc WebM. Vui lòng giữ tab trình duyệt mở khi đang ghi.
+                Xuất từng khung hình chuẩn nét từ <span className="font-mono text-white">00:00</span> đến{' '}
+                <span className="font-mono text-white">{formatTime(duration)}</span> (không rớt frame, không mờ chữ) và tải về tệp MP4 chất lượng cao.
               </div>
 
               {exportError && (
@@ -150,7 +151,9 @@ export function ExportModal({
             <div className="py-4 space-y-4 text-center">
               <Loader2 className="w-7 h-7 text-[#38bdf8] animate-spin mx-auto" />
               <div className="space-y-1">
-                <div className="text-sm font-medium text-white">Đang ghi video...</div>
+                <div className="text-sm font-medium text-white">
+                  {exportStatus ?? 'Đang xuất video...'}
+                </div>
                 <div className="text-xs font-mono tabular-nums text-[#a0a0b0]">
                   {Math.round(exportProgress * 100)}% ({formatTime(exportProgress * duration)} /{' '}
                   {formatTime(duration)})

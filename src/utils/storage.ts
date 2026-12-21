@@ -47,6 +47,16 @@ export function loadProjectLocal(): StudioProject | null {
   }
 }
 
+export function clearProjectLocal(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('ascii-lyric-studio-project-v2');
+    localStorage.removeItem('ascii-lyric-studio-project-v1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function downloadProjectJson(project: StudioProject): void {
   const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);

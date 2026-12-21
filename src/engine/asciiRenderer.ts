@@ -271,8 +271,12 @@ export class AsciiStudioEngine {
     ctx.fillStyle = project.image.bgColor;
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Render source image or procedural scene to offscreen canvas
-    const offW = isPreview ? Math.min(480, width) : Math.min(640, width);
+    // 2. Render source image or procedural scene to offscreen canvas (crisper on export!)
+    const offW = isPreview
+      ? Math.min(540, width)
+      : project.image.bgOpacity > 0.05
+        ? Math.min(1280, width)
+        : Math.min(720, width);
     const offH = Math.round((offW * height) / width);
     if (this.offscreen.width !== offW || this.offscreen.height !== offH) {
       this.offscreen.width = offW;
@@ -476,8 +480,8 @@ export class AsciiStudioEngine {
     }
 
     // 3. Downsample offscreen canvas into ASCII cell grid
-    // Keep preview grid slightly lighter only if cellSize is tiny so playback stays locked at 60fps
-    const effectiveMinCell = isPreview ? 6.5 * scaleRef : 4 * scaleRef;
+    // Keep glyphs crisp and evenly matched to preview so H.264/VP9 compression stays razor sharp
+    const effectiveMinCell = isPreview ? 6.5 * scaleRef : 6.0 * scaleRef;
     const cellPx = Math.max(effectiveMinCell, project.ascii.cellSize * scaleRef * project.ascii.density);
     const cols = Math.max(12, Math.floor(width / cellPx));
     const rows = Math.max(8, Math.floor(height / (cellPx * 1.08)));
