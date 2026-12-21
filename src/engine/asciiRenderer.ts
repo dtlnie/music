@@ -95,7 +95,15 @@ export class AsciiStudioEngine {
       return;
     }
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (/^https?:\/\//i.test(url)) {
+      try {
+        if (new URL(url).origin !== window.location.origin) {
+          img.crossOrigin = 'anonymous';
+        }
+      } catch {
+        // Ignore malformed URLs
+      }
+    }
     img.onload = () => {
       this.customImg = img;
       this.filteredCacheKey = '';

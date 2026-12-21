@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Volume2, AlertCircle } from 'lucide-react';
 import { ExportModal } from './components/ExportModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LyricsTimeline } from './components/LyricsTimeline';
@@ -47,6 +48,8 @@ export default function App() {
     return saved?.defaultAudioName ?? USER_SONG_NAME;
   });
   const [isMuted, setIsMuted] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   // Export modal state
   const [exportOpen, setExportOpen] = useState(false);
@@ -104,35 +107,50 @@ export default function App() {
     [project.aspectRatio]
   );
 
-  // Connect Web Audio pipeline lazily on first user play/upload
+  // Keep native audio element volume & mute synced
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.muted = isMuted;
+    el.volume = 1;
+  }, [isMuted, audioUrl]);
+
+  // Connect Web Audio pipeline lazily ONLY during video export so preview uses reliable native playback
   const ensureAudioGraph = useCallback(() => {
     const el = audioRef.current;
     if (!el) return null;
-    if (!audioCtxRef.current) {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new Ctx();
-      const source = ctx.createMediaElementSource(el);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 128;
-      const dest = ctx.createMediaStreamDestination();
-      source.connect(analyser);
-      analyser.connect(ctx.destination);
-      source.connect(dest);
+    try {
+      if (!audioCtxRef.current) {
+        const Ctx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!Ctx) return null;
+        const ctx = new Ctx();
+        const source = sourceNodeRef.current ?? ctx.createMediaElementSource(el);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+        const dest = ctx.createMediaStreamDestination();
+        source.connect(analyser);
+        analyser.connect(ctx.destination);
+        source.connect(dest);
 
-      audioCtxRef.current = ctx;
-      sourceNodeRef.current = source;
-      analyserRef.current = analyser;
-      mediaDestRef.current = dest;
-      freqBufRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+        audioCtxRef.current = ctx;
+        sourceNodeRef.current = source;
+        analyserRef.current = analyser;
+        mediaDestRef.current = dest;
+        freqBufRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+      }
+      if (audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      return {
+        ctx: audioCtxRef.current,
+        dest: mediaDestRef.current,
+        analyser: analyserRef.current,
+      };
+    } catch {
+      return null;
     }
-    if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume().catch(() => {});
-    }
-    return {
-      ctx: audioCtxRef.current,
-      dest: mediaDestRef.current,
-      analyser: analyserRef.current,
-    };
   }, []);
 
   const readAudioEnergy = useCallback((): number => {
@@ -200,22 +218,64 @@ export default function App() {
     return () => cancelAnimationFrame(rafId);
   }, [audioUrl, isExporting, readAudioEnergy]);
 
+  const playNativeAudio = useCallback(
+    (forceUnmute = false) => {
+      const audioEl = audioRef.current;
+      if (!audioEl || !audioUrl) return;
+      if (forceUnmute) {
+        setIsMuted(false);
+        audioEl.muted = false;
+      } else {
+        audioEl.muted = isMuted;
+      }
+      audioEl.volume = 1;
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().catch(() => {});
+      }
+      if (audioEl.error) {
+        audioEl.load();
+      }
+      if (Math.abs(audioEl.currentTime - timeRef.current) > 0.25) {
+        try {
+          audioEl.currentTime = timeRef.current;
+        } catch {
+          // Ignore seek before metadata loaded
+        }
+      }
+      setAudioError(null);
+      const p = audioEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch((err) => {
+          setAudioPlaying(false);
+          const name = err?.name;
+          if (name === 'NotAllowedError') {
+            setAudioError('Trình duyệt đang chặn tự phát. Bấm lại để bật nhạc.');
+          } else {
+            setAudioError('Không phát được tệp nhạc. Hãy thử tải lại tệp MP3.');
+          }
+        });
+      }
+    },
+    [audioUrl, isMuted]
+  );
+
   const handleTogglePlay = useCallback(() => {
     const audioEl = audioRef.current;
     const shouldPlay = audioEl && audioUrl ? audioEl.paused : !isPlayingRef.current;
     if (audioEl && audioUrl) {
       if (shouldPlay) {
-        ensureAudioGraph();
-        if (Math.abs(audioEl.currentTime - timeRef.current) > 0.2) {
-          audioEl.currentTime = timeRef.current;
-        }
-        audioEl.play().catch(() => {});
+        playNativeAudio(false);
       } else {
         audioEl.pause();
       }
     }
     setIsPlaying(shouldPlay);
-  }, [audioUrl, ensureAudioGraph]);
+  }, [audioUrl, playNativeAudio]);
+
+  const handleStartAudio = useCallback(() => {
+    playNativeAudio(true);
+    setIsPlaying(true);
+  }, [playNativeAudio]);
 
   const handleSeek = useCallback(
     (t: number) => {
@@ -299,12 +359,17 @@ export default function App() {
         ...fresh,
         aspectRatio: prev.aspectRatio,
       }));
-      if (fresh.defaultAudioUrl) {
+      if (fresh.defaultAudioUrl && fresh.defaultAudioUrl !== audioUrl) {
         if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
         setAudioUrl(fresh.defaultAudioUrl);
         setAudioName(fresh.defaultAudioName ?? USER_SONG_NAME);
-        if (audioRef.current) {
+        setAudioError(null);
+      }
+      if (audioRef.current) {
+        try {
           audioRef.current.currentTime = 0;
+        } catch {
+          // Ignore seek before metadata loaded
         }
       }
       handleSeek(0);
@@ -354,6 +419,8 @@ export default function App() {
       const url = URL.createObjectURL(file);
       setAudioUrl(url);
       setAudioName(file.name);
+      setAudioError(null);
+      setAudioPlaying(false);
       setIsMuted(false);
       setIsPlaying(false);
       timeRef.current = 0;
@@ -369,6 +436,8 @@ export default function App() {
     if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
     setAudioUrl(null);
     setAudioName(null);
+    setAudioPlaying(false);
+    setAudioError(null);
   }, [audioUrl]);
 
   const handleAudioMetadata = useCallback(() => {
@@ -463,6 +532,21 @@ export default function App() {
           if (audioTracks.length > 0) {
             tracks.push(audioTracks[0]);
             usingAudio = true;
+          }
+        }
+        if (!usingAudio) {
+          try {
+            const capture = (
+              audioEl as HTMLAudioElement & { captureStream?: () => MediaStream }
+            ).captureStream;
+            const captured = capture?.call(audioEl);
+            const fallbackTracks = captured?.getAudioTracks() ?? [];
+            if (fallbackTracks.length > 0) {
+              tracks.push(fallbackTracks[0]);
+              usingAudio = true;
+            }
+          } catch {
+            // Export video without audio track if browser blocks stream capture
           }
         }
       }
@@ -584,18 +668,29 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#0a0a0c] text-[#ececf2] overflow-hidden select-none">
-      {/* Hidden audio element for playback + Web Audio muxing */}
+      {/* Hidden audio element for direct native playback (+ Web Audio muxing only on export) */}
       <audio
         ref={audioRef}
         src={audioUrl ?? undefined}
         preload="auto"
+        playsInline
+        muted={isMuted}
         onLoadedMetadata={handleAudioMetadata}
+        onPlay={() => {
+          setAudioPlaying(true);
+          setAudioError(null);
+        }}
+        onPause={() => setAudioPlaying(false)}
+        onError={() => {
+          setAudioPlaying(false);
+          setAudioError('Không tải được tệp nhạc.');
+        }}
         onEnded={() => {
           setIsPlaying(false);
+          setAudioPlaying(false);
           timeRef.current = 0;
           setCurrentTime(0);
         }}
-        crossOrigin="anonymous"
       />
       <input
         ref={importJsonRef}
@@ -662,6 +757,28 @@ export default function App() {
               onClick={handleTogglePlay}
               className="w-full h-full object-contain cursor-pointer block"
             />
+
+            {audioUrl && !audioPlaying && !isExporting && !audioError && (
+              <button
+                type="button"
+                onClick={handleStartAudio}
+                className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3.5 py-2 rounded-md bg-[#0e0e14]/88 border border-[#2d2d3a] text-xs font-medium text-white backdrop-blur-md hover:border-[#38bdf8]/70 hover:bg-[#14141d] transition-colors shadow-lg whitespace-nowrap cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-[#38bdf8]" />
+                <span>Bấm để phát nhạc</span>
+              </button>
+            )}
+
+            {audioError && !isExporting && (
+              <button
+                type="button"
+                onClick={handleStartAudio}
+                className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3.5 py-2 rounded-md bg-[#2a1215]/92 border border-[#7f1d1d] text-xs font-medium text-[#fecaca] backdrop-blur-md hover:bg-[#3b171b] transition-colors shadow-lg whitespace-nowrap cursor-pointer"
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-[#f87171]" />
+                <span>{audioError}</span>
+              </button>
+            )}
           </div>
 
           {isDragging && (
