@@ -32,10 +32,16 @@ export function ExportModal({
 }: ExportModalProps) {
   const [resolution, setResolution] = useState<'720p' | '1080p'>('1080p');
   const [fps, setFps] = useState<30 | 60>(30);
-  const [bitrateMbps, setBitrateMbps] = useState<number>(16);
+  const [bitrateMbps, setBitrateMbps] = useState<number>(11);
   const [includeAudio, setIncludeAudio] = useState<boolean>(true);
 
   if (!isOpen) return null;
+
+  // VBR on dark ASCII scenes typically averages ~70–85% of target bitrate
+  const estMb = Math.max(
+    1,
+    Math.round(((bitrateMbps * 0.8 + (hasAudio && includeAudio ? 0.13 : 0)) * duration) / 8)
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -99,14 +105,16 @@ export function ExportModal({
               <label className="block space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#a8a8b8]">Chất lượng bitrate</span>
-                  <span className="font-mono tabular-nums text-white">{bitrateMbps} Mbps</span>
+                  <span className="font-mono tabular-nums text-white">
+                    {bitrateMbps} Mbps <span className="text-[#8d8d9e]">(~{estMb} MB)</span>
+                  </span>
                 </div>
                 <input
                   type="range"
                   className="studio-slider"
-                  min={6}
-                  max={28}
-                  step={2}
+                  min={4}
+                  max={24}
+                  step={1}
                   value={bitrateMbps}
                   onChange={(e) => setBitrateMbps(Number(e.target.value))}
                 />

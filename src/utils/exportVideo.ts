@@ -120,7 +120,7 @@ async function pickSupportedAacConfig(
     codec: 'mp4a.40.2',
     sampleRate,
     numberOfChannels,
-    bitrate: 192_000,
+    bitrate: 128_000,
   };
   try {
     const res = await AudioEncoder.isConfigSupported(cfg);
@@ -283,9 +283,10 @@ export async function exportVideoOfflineMp4(
     const sr = decodedAudio.sampleRate;
     const chCount = audioConfig.numberOfChannels;
     const maxSamples = Math.min(decodedAudio.length, Math.ceil(project.duration * sr));
-    const chunkSize = 1024;
+    const chunkSize = 4096;
     const planar = new Float32Array(chunkSize * chCount);
 
+    // Feed ONE continuous stream without mid-stream flush() so AAC framing never stutters or clicks
     for (let offset = 0; offset < maxSamples; offset += chunkSize) {
       if (callbacks.signal.aborted || encoderError) break;
       const len = Math.min(chunkSize, maxSamples - offset);
@@ -299,14 +300,16 @@ export async function exportVideoOfflineMp4(
         sampleRate: sr,
         numberOfFrames: len,
         numberOfChannels: chCount,
-        timestamp: Math.round((offset / sr) * 1_000_000),
+        timestamp: Math.round((offset * 1_000_000) / sr),
         data: dataBuf,
       });
       audioEncoder.encode(audioData);
       audioData.close();
 
-      if (audioEncoder.encodeQueueSize > 16) {
-        await audioEncoder.flush();
+      // Backpressure wait (DO NOT call flush() mid-stream!)
+      while (audioEncoder.encodeQueueSize > 20) {
+        await new Promise((r) => setTimeout(r, 4));
+        if (callbacks.signal.aborted || encoderError) break;
       }
     }
     if (!callbacks.signal.aborted && !encoderError) {
@@ -317,7 +320,7 @@ export async function exportVideoOfflineMp4(
 
   // Render & encode every video frame sequentially — ZERO dropped frames!
   const frameDurationUs = Math.round(1_000_000 / fps);
-  const keyFrameInterval = fps * 2;
+  const keyFrameInterval = fps * 3;
   let lastUiUpdate = 0;
 
   for (let i = 0; i < totalFrames; i++) {
@@ -339,7 +342,7 @@ export async function exportVideoOfflineMp4(
     engine.render(eCtx, width, height, project, t, beat, false);
 
     const frame = new VideoFrame(exportCanvas, {
-      timestamp: i * frameDurationUs,
+      timestamp: Math.round((i * 1_000_000) / fps),
       duration: frameDurationUs,
     });
     videoEncoder.encode(frame, { keyFrame: i % keyFrameInterval === 0 });
