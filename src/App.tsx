@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Volume2, AlertCircle } from 'lucide-react';
+import { CodeIntroModal } from './components/CodeIntroModal';
 import { ExportModal } from './components/ExportModal';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LyricsTimeline } from './components/LyricsTimeline';
@@ -54,6 +55,7 @@ export default function App() {
 
   // Export modal state
   const [exportOpen, setExportOpen] = useState(false);
+  const [codeIntroOpen, setCodeIntroOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
@@ -818,6 +820,7 @@ export default function App() {
         onSaveProject={() => downloadProjectJson(project)}
         onImportProject={() => importJsonRef.current?.click()}
         onFactoryReset={handleFactoryReset}
+        onOpenCodeIntro={() => setCodeIntroOpen(true)}
         onOpenExport={() => {
           setExportError(null);
           setLastSavedFile(null);
@@ -941,6 +944,13 @@ export default function App() {
         onClose={() => setExportOpen(false)}
         onStartExport={handleStartExport}
         onCancelExport={handleCancelExport}
+      />
+
+      <CodeIntroModal
+        isOpen={codeIntroOpen}
+        defaultSongTitle={project.name || 'Hơn Cả Mây Trời'}
+        lyricCount={project.lines.length}
+        onClose={() => setCodeIntroOpen(false)}
       />
 
       {toastMsg && (

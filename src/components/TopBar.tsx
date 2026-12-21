@@ -1,4 +1,4 @@
-import { Camera, Download, FolderOpen, RotateCcw, Save } from 'lucide-react';
+import { Camera, Code2, Download, FolderOpen, RotateCcw, Save } from 'lucide-react';
 import { useState } from 'react';
 import { ASPECT_RATIOS } from '../data/presets';
 import type { AspectRatioId } from '../types/studio';
@@ -10,6 +10,7 @@ interface TopBarProps {
   onSaveProject: () => void;
   onImportProject: () => void;
   onFactoryReset: () => void;
+  onOpenCodeIntro: () => void;
   onOpenExport: () => void;
 }
 
@@ -20,6 +21,7 @@ export function TopBar({
   onSaveProject,
   onImportProject,
   onFactoryReset,
+  onOpenCodeIntro,
   onOpenExport,
 }: TopBarProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -122,8 +124,17 @@ export function TopBar({
         </button>
         <button
           type="button"
+          onClick={onOpenCodeIntro}
+          title="Tạo clip mở đầu bấm code chạy"
+          className="px-2.5 py-1.5 rounded-md text-xs text-[#7dd3fc] bg-[#13202b] border border-[#244359] hover:border-[#38bdf8] hover:text-white transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Code2 className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Intro Code</span>
+        </button>
+        <button
+          type="button"
           onClick={onOpenExport}
-          className="ml-1 px-4 py-1.5 rounded-md text-xs font-semibold bg-[#38bdf8] text-[#051018] hover:bg-[#7dd3fc] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          className="ml-0.5 px-4 py-1.5 rounded-md text-xs font-semibold bg-[#38bdf8] text-[#051018] hover:bg-[#7dd3fc] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span>Xuất video</span>
