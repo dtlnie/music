@@ -1,0 +1,6 @@
+{
+  "name": "ASCII Lyric Studio",
+  "description": "Studio tạo video nhạc lời bài hát kiểu ASCII và ma trận ký tự ngay trên trình duyệt, tùy chỉnh hình ảnh, phông chữ, hiệu ứng hạt và xuất video.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
