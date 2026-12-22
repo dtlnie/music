@@ -256,7 +256,7 @@ export function InspectorPanel({
                 label="Thu phóng"
                 value={project.image.zoom}
                 min={0.5}
-                max={2.4}
+                max={3.0}
                 step={0.02}
                 display={`${Math.round(project.image.zoom * 100)}%`}
                 onChange={(v) => onUpdateImage({ zoom: v })}

@@ -44,6 +44,14 @@ export class AsciiStudioEngine {
   private sortedLinesCacheRef: LyricLine[] | null = null;
   private sortedLinesCache: LyricLine[] = [];
 
+  // Cached feathered body/wing split canvases for smooth wing-flapping sprite animation
+  private wingCacheKey = '';
+  private wingBodyCanvas: HTMLCanvasElement;
+  private wingLeftCanvas: HTMLCanvasElement;
+  private wingRightCanvas: HTMLCanvasElement;
+  private wingComposeCanvas: HTMLCanvasElement;
+  private wingComposeCtx: CanvasRenderingContext2D;
+
   constructor() {
     this.offscreen = document.createElement('canvas');
     this.offCtx = this.offscreen.getContext('2d', { willReadFrequently: true })!;
@@ -66,6 +74,12 @@ export class AsciiStudioEngine {
     const spCtx = this.scanPatternCanvas.getContext('2d')!;
     spCtx.fillStyle = '#000000';
     spCtx.fillRect(0, 0, 4, 1);
+
+    this.wingBodyCanvas = document.createElement('canvas');
+    this.wingLeftCanvas = document.createElement('canvas');
+    this.wingRightCanvas = document.createElement('canvas');
+    this.wingComposeCanvas = document.createElement('canvas');
+    this.wingComposeCtx = this.wingComposeCanvas.getContext('2d')!;
 
     this.seedParticles(120);
   }
@@ -240,6 +254,209 @@ export class AsciiStudioEngine {
     return true;
   }
 
+  private ensureWingLayers(
+    spriteUrl: string,
+    img: HTMLImageElement,
+    filterStr: string,
+    isPreview: boolean
+  ): boolean {
+    const maxDim = isPreview ? 480 : 900;
+    const key = `${spriteUrl}_${filterStr}_${maxDim}`;
+    if (this.wingCacheKey === key && this.wingBodyCanvas.width > 0) return true;
+
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (natW <= 0 || natH <= 0) return false;
+
+    const cap = Math.min(1, maxDim / Math.max(natW, natH));
+    const sw = Math.max(128, Math.round(natW * cap));
+    const sh = Math.max(128, Math.round(natH * cap));
+
+    const buildMask = (pts: [number, number][]): HTMLCanvasElement => {
+      const m = document.createElement('canvas');
+      m.width = sw;
+      m.height = sh;
+      const mCtx = m.getContext('2d')!;
+      mCtx.clearRect(0, 0, sw, sh);
+      mCtx.filter = `blur(${Math.max(4, Math.round(sw * 0.011))}px)`;
+      mCtx.fillStyle = '#ffffff';
+      mCtx.beginPath();
+      pts.forEach(([px, py], idx) => {
+        if (idx === 0) mCtx.moveTo(px * sw, py * sh);
+        else mCtx.lineTo(px * sw, py * sh);
+      });
+      mCtx.closePath();
+      mCtx.fill();
+      return m;
+    };
+
+    // Surgical feathered wing masks matching the falling angel engraving shoulders
+    const leftMask = buildMask([
+      [0.0, 0.0],
+      [0.34, 0.0],
+      [0.34, 0.34],
+      [0.41, 0.50],
+      [0.46, 0.60],
+      [0.49, 0.68],
+      [0.38, 0.65],
+      [0.27, 0.57],
+      [0.14, 0.53],
+      [0.0, 0.50],
+    ]);
+    const rightMask = buildMask([
+      [0.67, 0.14],
+      [1.0, 0.14],
+      [1.0, 0.72],
+      [0.60, 0.72],
+      [0.64, 0.60],
+      [0.71, 0.52],
+      [0.74, 0.40],
+      [0.67, 0.24],
+    ]);
+
+    const bakeLayer = (target: HTMLCanvasElement, mode: 'left' | 'right' | 'body') => {
+      target.width = sw;
+      target.height = sh;
+      const lCtx = target.getContext('2d')!;
+      lCtx.clearRect(0, 0, sw, sh);
+      lCtx.save();
+      lCtx.filter = filterStr;
+      lCtx.drawImage(img, 0, 0, sw, sh);
+      lCtx.restore();
+
+      if (mode === 'left') {
+        lCtx.globalCompositeOperation = 'destination-in';
+        lCtx.drawImage(leftMask, 0, 0);
+      } else if (mode === 'right') {
+        lCtx.globalCompositeOperation = 'destination-in';
+        lCtx.drawImage(rightMask, 0, 0);
+      } else {
+        lCtx.globalCompositeOperation = 'destination-out';
+        lCtx.drawImage(leftMask, 0, 0);
+        lCtx.drawImage(rightMask, 0, 0);
+      }
+      lCtx.globalCompositeOperation = 'source-over';
+    };
+
+    bakeLayer(this.wingLeftCanvas, 'left');
+    bakeLayer(this.wingRightCanvas, 'right');
+    bakeLayer(this.wingBodyCanvas, 'body');
+    this.wingComposeCanvas.width = sw;
+    this.wingComposeCanvas.height = sh;
+    this.wingCacheKey = key;
+    return true;
+  }
+
+  private drawFlappingAngelScene(
+    targetCtx: CanvasRenderingContext2D,
+    offW: number,
+    offH: number,
+    bgUrl: string,
+    spriteUrl: string,
+    project: StudioProject,
+    filterStr: string,
+    beat: number,
+    t: number,
+    isPreview: boolean
+  ): {
+    ax: number;
+    ay: number;
+    size: number;
+    rot: number;
+    flipX: boolean;
+    flipY: boolean;
+  } | null {
+    this.preloadImages([bgUrl, spriteUrl]);
+    const bgImg = this.brollImages.get(bgUrl);
+    const spImg = this.brollImages.get(spriteUrl);
+    if (!bgImg || !bgImg.complete || bgImg.naturalWidth === 0) return null;
+    if (!spImg || !spImg.complete || spImg.naturalWidth === 0) return null;
+
+    // 1. Extended widescreen cloud/sky background with very gentle slow drift
+    const bgFiltered = this.getFilteredBRoll(bgUrl, bgImg, offW, offH, 'brightness(0.86) contrast(1.06) saturate(0.9)');
+    const bgZoom = 1.03 + Math.sin(t * 0.14) * 0.015;
+    const bgDx = Math.sin(t * 0.08) * offW * 0.012;
+    const bgDy = Math.cos(t * 0.1) * offH * 0.006;
+    targetCtx.save();
+    targetCtx.translate(offW / 2 + bgDx, offH / 2 + bgDy);
+    targetCtx.scale(bgZoom, bgZoom);
+    targetCtx.translate(-offW / 2, -offH / 2);
+    targetCtx.drawImage(bgFiltered, 0, 0);
+    targetCtx.restore();
+
+    // 2. Compose gentle wing-flapping angel cleanly in local sprite space (pure black bg -> zero seam)
+    if (!this.ensureWingLayers(spriteUrl, spImg, filterStr, isPreview)) return null;
+    const sw = this.wingComposeCanvas.width;
+    const sh = this.wingComposeCanvas.height;
+    const cCtx = this.wingComposeCtx;
+    cCtx.clearRect(0, 0, sw, sh);
+
+    // Serene slow wingbeat (~5.5s cycle, subtle ±3.2° graceful sweep)
+    const flap = Math.sin(t * 1.15);
+    const flapLag = Math.sin(t * 1.15 - 0.28);
+    const wingAngle = flap * 0.056 + beat * 0.01;
+    const wingScaleX = 1 + flapLag * 0.028;
+    const wingScaleY = 1 - flap * 0.016;
+
+    cCtx.save();
+    cCtx.globalCompositeOperation = 'lighter';
+
+    // Body core (center)
+    cCtx.drawImage(this.wingBodyCanvas, 0, 0);
+
+    // Left wing pivoting at left shoulder blade
+    const lx = sw * 0.465;
+    const ly = sh * 0.635;
+    cCtx.save();
+    cCtx.translate(lx, ly);
+    cCtx.rotate(-wingAngle);
+    cCtx.scale(wingScaleX, wingScaleY);
+    cCtx.translate(-lx, -ly);
+    cCtx.drawImage(this.wingLeftCanvas, 0, 0);
+    cCtx.restore();
+
+    // Right wing pivoting at right shoulder blade
+    const rx = sw * 0.64;
+    const ry = sh * 0.635;
+    cCtx.save();
+    cCtx.translate(rx, ry);
+    cCtx.rotate(wingAngle);
+    cCtx.scale(wingScaleX, wingScaleY);
+    cCtx.translate(-rx, -ry);
+    cCtx.drawImage(this.wingRightCanvas, 0, 0);
+    cCtx.restore();
+
+    cCtx.restore();
+
+    // 3. Draw falling angel onto left side of extended sky (screen blend removes pure black)
+    const normBobY = Math.sin(t * 0.72) * 0.012 + flap * 0.006;
+    const normBobX = Math.cos(t * 0.45) * 0.005;
+    const bodyRot = Math.sin(t * 0.55) * 0.014 + flap * 0.008;
+    const sizeFactor = 0.96 * project.image.zoom * (1 + project.motion.breathStrength * Math.sin(t * 0.9) * 0.012 + beat * 0.008);
+    const drawSize = offH * sizeFactor;
+    const normX = 0.5 + project.image.offsetX / 100 + normBobX;
+    const normY = 0.45 + project.image.offsetY / 100 + normBobY;
+
+    const params = {
+      ax: normX,
+      ay: normY,
+      size: sizeFactor,
+      rot: bodyRot,
+      flipX: project.image.flipX,
+      flipY: project.image.flipY,
+    };
+
+    targetCtx.save();
+    targetCtx.globalCompositeOperation = 'screen';
+    targetCtx.translate(offW * normX, offH * normY);
+    targetCtx.rotate(bodyRot);
+    targetCtx.scale(project.image.flipX ? -1 : 1, project.image.flipY ? -1 : 1);
+    targetCtx.drawImage(this.wingComposeCanvas, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    targetCtx.restore();
+
+    return params;
+  }
+
   public render(
     ctx: CanvasRenderingContext2D,
     width: number,
@@ -273,7 +490,7 @@ export class AsciiStudioEngine {
 
     // 2. Render source image or procedural scene to offscreen canvas (crisper on export!)
     const offW = isPreview
-      ? Math.min(540, width)
+      ? Math.min(420, width)
       : project.image.bgOpacity > 0.05
         ? Math.min(1280, width)
         : Math.min(720, width);
@@ -424,40 +641,70 @@ export class AsciiStudioEngine {
       }
     }
 
-    if (renderedBRoll) {
-      // B-roll already drawn onto offCtx
+    // Check if layered extended-background + flapping sprite scene is active
+    let angelDrawParams: {
+      ax: number;
+      ay: number;
+      size: number;
+      rot: number;
+      flipX: boolean;
+      flipY: boolean;
+    } | null = null;
+    if (project.extendedBgUrl && project.spriteUrl) {
+      angelDrawParams = this.drawFlappingAngelScene(
+        this.offCtx,
+        offW,
+        offH,
+        project.extendedBgUrl,
+        project.spriteUrl,
+        project,
+        filterStr,
+        beat,
+        t,
+        isPreview
+      );
+    }
+    const renderedLayered = angelDrawParams !== null;
+
+    if (renderedBRoll || renderedLayered) {
+      // B-roll or layered animated sprite scene already drawn onto offCtx
     } else if (project.sourceMode === 'image' && this.customImg) {
-      // Cache filtered static image for zero-cost frame draws
-      const cacheKey = `${this.customImgUrl?.slice(0, 64)}_${offW}x${offH}_${filterStr}`;
-      if (this.filteredCacheKey !== cacheKey) {
-        this.filteredCache.width = offW;
-        this.filteredCache.height = offH;
+      // Cache filtered static image at native aspect resolution (capped at 1080px) so heavy zoom stays razor-sharp
+      const cacheKey = `${this.customImgUrl?.slice(0, 64)}_${filterStr}`;
+      const natW = this.customImg.naturalWidth || this.customImg.width;
+      const natH = this.customImg.naturalHeight || this.customImg.height;
+      if (this.filteredCacheKey !== cacheKey && natW > 0 && natH > 0) {
+        const capScale = Math.min(1, 1080 / Math.max(natW, natH));
+        const cw = Math.max(64, Math.round(natW * capScale));
+        const ch = Math.max(64, Math.round(natH * capScale));
+        this.filteredCache.width = cw;
+        this.filteredCache.height = ch;
         this.filteredCtx.save();
-        this.filteredCtx.clearRect(0, 0, offW, offH);
+        this.filteredCtx.clearRect(0, 0, cw, ch);
         this.filteredCtx.filter = filterStr;
-        const ir = this.customImg.width / this.customImg.height;
-        const cr = offW / offH;
-        let dw = offW;
-        let dh = offH;
-        // Fit whole subject cleanly without clipping wings or faces
-        if (ir > cr) {
-          dw = offW;
-          dh = dw / ir;
-        } else {
-          dh = offH;
-          dw = dh * ir;
-        }
-        this.filteredCtx.drawImage(this.customImg, (offW - dw) / 2, (offH - dh) / 2, dw, dh);
+        this.filteredCtx.drawImage(this.customImg, 0, 0, cw, ch);
         this.filteredCtx.restore();
         this.filteredCacheKey = cacheKey;
+      }
+
+      const ir = natW / Math.max(1, natH);
+      const cr = offW / offH;
+      let dw = offW;
+      let dh = offH;
+      // Fit whole subject cleanly without clipping wings or faces before applying zoom
+      if (ir > cr) {
+        dw = offW;
+        dh = dw / ir;
+      } else {
+        dh = offH;
+        dw = dh * ir;
       }
 
       this.offCtx.save();
       this.offCtx.translate(offW / 2 + tx, offH / 2 + ty);
       this.offCtx.rotate(animRot);
       this.offCtx.scale((project.image.flipX ? -1 : 1) * zoom, (project.image.flipY ? -1 : 1) * zoom);
-      this.offCtx.translate(-offW / 2, -offH / 2);
-      this.offCtx.drawImage(this.filteredCache, 0, 0);
+      this.offCtx.drawImage(this.filteredCache, -dw / 2, -dh / 2, dw, dh);
       this.offCtx.restore();
     } else {
       this.offCtx.save();
@@ -481,7 +728,7 @@ export class AsciiStudioEngine {
 
     // 3. Downsample offscreen canvas into ASCII cell grid
     // Keep glyphs crisp and evenly matched to preview so H.264/VP9 compression stays razor sharp
-    const effectiveMinCell = isPreview ? 6.5 * scaleRef : 6.0 * scaleRef;
+    const effectiveMinCell = isPreview ? 8.2 * scaleRef : 6.0 * scaleRef;
     const cellPx = Math.max(effectiveMinCell, project.ascii.cellSize * scaleRef * project.ascii.density);
     const cols = Math.max(12, Math.floor(width / cellPx));
     const rows = Math.max(8, Math.floor(height / (cellPx * 1.08)));
@@ -525,6 +772,7 @@ export class AsciiStudioEngine {
     const con = project.image.contrast;
     const sat = project.image.saturation;
     const invFlag = project.image.invert;
+    let lastFill = '';
 
     for (let r = 0; r < rows; r++) {
       const basePy = (r + 0.5) * stepY;
@@ -621,9 +869,13 @@ export class AsciiStudioEngine {
           outB = (50 + effLum * 115) | 0;
         }
 
-        aCtx.fillStyle = cellAlpha < 0.99
+        const nextFill = cellAlpha < 0.99
           ? `rgba(${outR},${outG},${outB},${cellAlpha.toFixed(2)})`
           : `rgb(${outR},${outG},${outB})`;
+        if (nextFill !== lastFill) {
+          aCtx.fillStyle = nextFill;
+          lastFill = nextFill;
+        }
 
         if (style === 'dots') {
           const rad = Math.max(0.8, stepX * 0.45 * effLum * project.ascii.glyphScale);
@@ -658,8 +910,8 @@ export class AsciiStudioEngine {
 
     // Fast Single-Pass GPU/Canvas Bloom Glow (replaces 15,000 slow per-cell shadowBlur calls!)
     if (project.ascii.glow > 0.5) {
-      const gw = Math.max(160, Math.floor(width * 0.25));
-      const gh = Math.max(90, Math.floor(height * 0.25));
+      const gw = Math.max(120, Math.floor(width * (isPreview ? 0.18 : 0.25)));
+      const gh = Math.max(68, Math.floor(height * (isPreview ? 0.18 : 0.25)));
       if (this.glowLayer.width !== gw || this.glowLayer.height !== gh) {
         this.glowLayer.width = gw;
         this.glowLayer.height = gh;
@@ -676,6 +928,20 @@ export class AsciiStudioEngine {
     }
 
     ctx.drawImage(this.asciiLayer, 0, 0);
+
+    // 4a. Crisp foreground detail pass for layered falling angel so feathers & etching stay razor-sharp
+    if (angelDrawParams && this.wingComposeCanvas.width > 0) {
+      const p = angelDrawParams;
+      const ds = height * p.size;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.globalAlpha = 0.72 * (1 - outro * 0.75) * Math.min(1, intro * 1.4);
+      ctx.translate(width * p.ax, height * p.ay);
+      ctx.rotate(p.rot);
+      ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+      ctx.drawImage(this.wingComposeCanvas, -ds / 2, -ds / 2, ds, ds);
+      ctx.restore();
+    }
 
     // 4b. Audio-reactive Expanding Halo Ring behind/around subject
     if (project.motion.pulseRing) {
@@ -772,8 +1038,21 @@ export class AsciiStudioEngine {
     }
 
     // 8. Lyric Typography Engine (with crisp black outline + pixel / ASCII matrix styles!)
-    if (project.lyrics.enabled && project.lines.length > 0) {
-      this.drawLyrics(ctx, width, height, project, currentTime, scaleRef);
+    if (project.lyrics.enabled) {
+      this.drawLyrics(ctx, width, height, project, currentTime, scaleRef, isPreview);
+    }
+
+    // 9. Universal Cinematic Fade-In from Pure Black at start of every video (preview & export)
+    const blackFadeDur = project.motion.introEnabled
+      ? Math.max(0.9, Math.min(2.2, project.motion.introDuration * 0.78))
+      : 0.9;
+    if (currentTime < blackFadeDur) {
+      const p = Math.max(0, Math.min(1, currentTime / blackFadeDur));
+      const blackAlpha = Math.pow(1 - p, 2.0);
+      if (blackAlpha > 0.005) {
+        ctx.fillStyle = `rgba(0,0,0,${blackAlpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      }
     }
 
     ctx.restore();
@@ -893,9 +1172,10 @@ export class AsciiStudioEngine {
     const layout = project.lyrics.layout;
     ctx.save();
     if (layout === 'stack-right' || layout === 'split-right') {
-      const g = ctx.createLinearGradient(w * 0.38, 0, w, 0);
+      const g = ctx.createLinearGradient(w * 0.36, 0, w, 0);
       g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(0.55, `rgba(0,0,0,${(alpha * 0.6).toFixed(2)})`);
+      g.addColorStop(0.32, `rgba(0,0,0,${(alpha * 0.72).toFixed(2)})`);
+      g.addColorStop(0.56, `rgba(0,0,0,${Math.min(1, alpha * 1.05).toFixed(2)})`);
       g.addColorStop(1, `rgba(0,0,0,${alpha.toFixed(2)})`);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
@@ -928,15 +1208,25 @@ export class AsciiStudioEngine {
     h: number,
     project: StudioProject,
     currentTime: number,
-    scaleRef: number
+    scaleRef: number,
+    isPreview = false
   ) {
-    const sorted = [...project.lines].sort((a, b) => a.time - b.time);
+    if (this.sortedLinesCacheRef !== project.lines) {
+      this.sortedLinesCacheRef = project.lines;
+      this.sortedLinesCache = [...project.lines].sort((a, b) => a.time - b.time);
+    }
+    const sorted = this.sortedLinesCache;
     let activeIdx = -1;
     for (let i = 0; i < sorted.length; i++) {
       if (currentTime >= sorted[i].time) activeIdx = i;
       else break;
     }
-    if (activeIdx === -1) return;
+
+    const activeLine: LyricLine =
+      activeIdx === -1
+        ? { id: '__ellipsis__', time: 0, text: '...' }
+        : sorted[activeIdx];
+    const isEllipsis = activeLine.text.trim() === '...';
 
     const lyr = project.lyrics;
     const textStyle = lyr.textStyle ?? 'smooth';
@@ -958,10 +1248,9 @@ export class AsciiStudioEngine {
     lCtx.save();
     lCtx.scale(layerScale, layerScale);
 
-    const activeLine = sorted[activeIdx];
-    const nextLine = sorted[activeIdx + 1];
+    const nextLine = activeIdx >= 0 ? sorted[activeIdx + 1] : sorted[0];
     const lineDuration = Math.max(1.8, (nextLine ? nextLine.time : project.duration) - activeLine.time);
-    const elapsed = currentTime - activeLine.time;
+    const elapsed = Math.max(0, currentTime - activeLine.time);
     const progress = Math.max(0, Math.min(1, elapsed / Math.max(0.9, lineDuration * 0.72)));
 
     const fontPx = Math.max(14, lyr.fontSize * scaleRef);
@@ -1057,9 +1346,9 @@ export class AsciiStudioEngine {
       const fullWidth = lCtx.measureText(text).width;
       const startX = align === 'center' ? x - fullWidth / 2 : x;
 
-      // Subtle soft outer drop shadow for depth behind black outline
-      if (!isSecondary && lyr.shadowBlur > 0.5) {
-        lCtx.shadowBlur = lyr.shadowBlur * 0.7 * scaleRef;
+      // Subtle soft outer drop shadow for depth behind black outline (skip expensive blur on preview when thick stroke already gives crisp contrast)
+      if (!isSecondary && lyr.shadowBlur > 0.5 && !(isPreview && strokeW >= 2.5 * scaleRef)) {
+        lCtx.shadowBlur = lyr.shadowBlur * 0.65 * scaleRef;
         lCtx.shadowColor = 'rgba(0,0,0,0.88)';
       } else {
         lCtx.shadowBlur = 0;
@@ -1112,6 +1401,9 @@ export class AsciiStudioEngine {
 
     const getVisibleText = (line: LyricLine): { text: string; fadeAlpha: number; yOffset: number; karaoke?: number } => {
       const full = lyr.uppercase ? line.text.toUpperCase() : line.text;
+      if (line.text.trim() === '...') {
+        return { text: '...', fadeAlpha: 0.72 + Math.sin(currentTime * 3.0) * 0.22, yOffset: 0 };
+      }
       if (lyr.animation === 'typewriter') {
         const count = Math.max(1, Math.floor(full.length * Math.min(1, progress * 1.15)));
         return { text: full.slice(0, count), fadeAlpha: 1, yOffset: 0 };
@@ -1132,8 +1424,8 @@ export class AsciiStudioEngine {
     };
 
     if (lyr.layout === 'stack-right') {
-      const prevLine = sorted[activeIdx - 1];
-      const nextUpcoming = sorted[activeIdx + 1];
+      const prevLine = activeIdx > 0 ? sorted[activeIdx - 1] : undefined;
+      const nextUpcoming = activeIdx >= 0 ? sorted[activeIdx + 1] : sorted[0];
       const vis = getVisibleText(activeLine);
       const activeWrapped = wrapText(vis.text);
       const activeYStart = anchorY - ((activeWrapped.length - 1) * lineGap) / 2;
@@ -1164,7 +1456,10 @@ export class AsciiStudioEngine {
       const vis = getVisibleText(activeLine);
       const wrapped = wrapText(vis.text);
       const yStart = anchorY - ((wrapped.length - 1) * lineGap) / 2;
-      const tailFade = elapsed > lineDuration - 0.35 ? Math.max(0, (lineDuration - elapsed) / 0.35) : 1;
+      const tailFade =
+        !isEllipsis && elapsed > lineDuration - 0.35
+          ? Math.max(0, (lineDuration - elapsed) / 0.35)
+          : 1;
       wrapped.forEach((wl, i) => {
         drawStyledLine(wl, anchorX, yStart + i * lineGap + vis.yOffset, vis.fadeAlpha * tailFade, activeLine.highlight, vis.karaoke);
       });

@@ -5,6 +5,39 @@ export const USER_SONG_NAME = 'Hơn Cả Mây Trời - Như Việt (Remix).mp3';
 export const USER_DOVES_IMG = '/assets/aistudio/aa450cd1546d10a19bd13163478a6187_95be559f.jpg';
 export const USER_KIDS_IMG = '/assets/aistudio/51485b76d497a8ed6cb69bfa7e4c3863_5166c4d7.jpg';
 
+export const USER_FALLING_SONG_URL = '/assets/audio/noi_vuc_noi_troi.mp3';
+export const USER_FALLING_SONG_NAME = 'Nơi Vực Nơi Trời Remix - Lê Bảo Bình.mp3';
+export const USER_FALLEN_ANGEL_IMG = '/assets/aistudio/cef426c028aeaedbec8f76da273d7d64_a1e44f65.jpg';
+export const FALLEN_ANGEL_BG_URL = '/assets/scenes/fallen_angel_bg.jpg';
+export const FALLEN_ANGEL_SPRITE_URL = '/assets/scenes/fallen_angel_sprite.jpg';
+
+const NOI_VUC_NOI_TROI_LYRICS: LyricLine[] = [
+  { id: 'nv_intro', time: 0.0, text: '...' },
+  { id: 'nv0', time: 0.5, text: 'Khi tương lai mơ hồ' },
+  { id: 'nv0b', time: 1.9, text: '(hồ... ô - ô - ô)' },
+  { id: 'nv1', time: 4.0, text: 'Khi tương lai mơ hồ đầy ô trống' },
+  { id: 'nv2', time: 5.7, text: 'Còn người ta địa vị thành công' },
+  { id: 'nv3', time: 7.4, text: 'Đón đưa em bằng cả thế giới' },
+  { id: 'nv4', time: 9.2, text: 'Là ước mơ bao người' },
+  { id: 'nv5', time: 10.9, text: 'Chập chững bước vào đời' },
+  { id: 'nv6', time: 12.6, text: 'Không em anh chơi vơi' },
+  { id: 'nv7', time: 14.3, text: 'Niềm tin gãy đôi' },
+  { id: 'nv8', time: 16.0, text: 'Kí ức xưa toàn lừa dối' },
+  { id: 'nv9', time: 17.8, text: 'Em đã đang lắng lắng nghe tiếng đời' },
+  { id: 'nv10', time: 21.2, text: 'Còn anh lắng lời tin em lỡ thôi' },
+  { id: 'nv11', time: 24.6, text: 'Yêu sao lại đong đếm' },
+  { id: 'nv12', time: 26.4, text: 'Bỏ ngỏ đắn đo rồi chạy theo ai đó' },
+  { id: 'nv13', time: 29.8, text: 'Em có biết anh lo' },
+  { id: 'nv14', time: 31.5, text: 'Đến bây giờ ta đã nơi vực nơi trời' },
+  { id: 'nv15', time: 35.0, text: 'Vì đang chìm đắm ai rồi' },
+  { id: 'nv16', time: 36.7, text: 'Em đâu nhẫn đợi' },
+  { id: 'nv17', time: 38.4, text: 'Đừng theo sau phiền em với' },
+  { id: 'nv18', time: 40.1, text: 'Anh ơi hết rồi' },
+  { id: 'nv19', time: 41.8, text: 'Em nói ngắt lời lạnh lùng đầu môi' },
+  { id: 'nv19b', time: 44.3, text: '(mô - ô - ôi...)' },
+  { id: 'nv_outro', time: 46.2, text: '...' },
+];
+
 const SONG_LYRICS: LyricLine[] = [
   { id: 'sy1', time: 3.6, text: 'Nói yêu anh đi', highlight: 'yêu anh' },
   { id: 'sy2', time: 6.1, text: 'Khi em đang còn trẻ', highlight: 'còn trẻ' },
@@ -85,6 +118,105 @@ export const ASCII_FONTS: { id: string; label: string; family: string }[] = [
 ];
 
 export const STUDIO_PRESETS: StudioPresetMeta[] = [
+  // =============================================
+  // BỘ MẪU MỚI: NƠI VỰC NƠI TRỜI REMIX - LÊ BẢO BÌNH
+  // =============================================
+  {
+    id: 'song-noi-vuc',
+    sceneId: 'angel',
+    group: 'song',
+    title: 'Nơi Vực Nơi Trời Remix',
+    subtitle: 'Thiên thần vỗ cánh · Nền mở rộng · Chữ phải',
+    accent: '#e2e8f0',
+    gradient: 'linear-gradient(135deg, #020307 0%, #334155 58%, #020307 100%)',
+    thumbnailUrl: FALLEN_ANGEL_SPRITE_URL,
+    project: {
+      id: 'song-noi-vuc',
+      name: 'Nơi Vực Nơi Trời Remix',
+      sourceMode: 'image',
+      presetId: 'angel',
+      customImageUrl: USER_FALLEN_ANGEL_IMG,
+      extendedBgUrl: FALLEN_ANGEL_BG_URL,
+      spriteUrl: FALLEN_ANGEL_SPRITE_URL,
+      brollEnabled: false,
+      aspectRatio: '16:9',
+      duration: 58,
+      defaultAudioUrl: USER_FALLING_SONG_URL,
+      defaultAudioName: USER_FALLING_SONG_NAME,
+      image: {
+        zoom: 1.0,
+        offsetX: -24,
+        offsetY: -2,
+        brightness: 1.16,
+        contrast: 1.24,
+        saturation: 0.9,
+        gamma: 0.9,
+        threshold: 0.04,
+        invert: false,
+        flipX: false,
+        flipY: false,
+        blur: 0,
+        vignette: 0.28,
+        bgColor: '#000000',
+        bgOpacity: 0.42,
+      },
+      ascii: {
+        renderStyle: 'ascii',
+        charset: ' .:-=+*#%@',
+        cellSize: 10.5,
+        density: 1.0,
+        glyphScale: 1.08,
+        colorMode: 'original',
+        tintPrimary: '#e2e8f0',
+        tintSecondary: '#64748b',
+        glow: 5,
+        jitter: 0,
+        fontFamily: '"IBM Plex Mono", monospace',
+        scanlines: 0.03,
+      },
+      lyrics: {
+        enabled: true,
+        layout: 'stack-right',
+        animation: 'fade-lift',
+        fontFamily: '"Be Vietnam Pro", sans-serif',
+        fontSize: 38,
+        fontWeight: 700,
+        letterSpacing: 0.3,
+        lineHeight: 1.36,
+        color: '#f8fafc',
+        accentColor: '#f8fafc',
+        inactiveOpacity: 0.3,
+        shadowBlur: 14,
+        offsetX: -3,
+        offsetY: 0,
+        maxWidth: 44,
+        uppercase: false,
+        italic: false,
+        scrim: 0.72,
+        textStyle: 'pixel',
+        strokeWidth: 5,
+        strokeColor: '#000000',
+      },
+      motion: {
+        particleEffect: 'feathers',
+        particleCount: 16,
+        particleColor: '#e2e8f0',
+        particleSpeed: 0.45,
+        introEnabled: true,
+        introDuration: 1.8,
+        outroEnabled: true,
+        outroDuration: 2.8,
+        breathStrength: 0.14,
+        audioReactive: true,
+        sceneSpeed: 0.85,
+        photoMotion: 'none',
+        lightSweep: false,
+        pulseRing: false,
+        shootingStars: false,
+      },
+      lines: NOI_VUC_NOI_TROI_LYRICS.map((l) => ({ ...l })),
+    },
+  },
   // =============================================
   // BỘ MẪU CHO FILE NHẠC: HƠN CẢ MÂY TRỜI - NHƯ VIỆT
   // =============================================

@@ -148,6 +148,8 @@ async function ensureAllImagesReady(project: StudioProject): Promise<void> {
   if (project.sourceMode === 'image' && project.customImageUrl) {
     urls.add(project.customImageUrl);
   }
+  if (project.extendedBgUrl) urls.add(project.extendedBgUrl);
+  if (project.spriteUrl) urls.add(project.spriteUrl);
   if (project.brollEnabled) {
     for (const line of project.lines) {
       if (line.imageUrl) urls.add(line.imageUrl);
@@ -227,6 +229,8 @@ export async function exportVideoOfflineMp4(
 
   // Preload inside engine cache too
   const brollUrls = project.lines.map((l) => l.imageUrl).filter(Boolean);
+  if (project.extendedBgUrl) brollUrls.push(project.extendedBgUrl);
+  if (project.spriteUrl) brollUrls.push(project.spriteUrl);
   if (brollUrls.length > 0) engine.preloadImages(brollUrls);
   if (project.customImageUrl) engine.setCustomImage(project.customImageUrl);
 

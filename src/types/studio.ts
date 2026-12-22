@@ -152,6 +152,8 @@ export interface StudioProject {
   defaultAudioUrl?: string;
   defaultAudioName?: string;
   brollEnabled?: boolean;
+  extendedBgUrl?: string; // optional outpainted widescreen background behind an animated sprite
+  spriteUrl?: string; // optional isolated black-background subject animated independently (e.g., wing flap)
 }
 
 export interface StudioPresetMeta {

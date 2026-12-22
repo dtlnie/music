@@ -6,7 +6,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { LyricsTimeline } from './components/LyricsTimeline';
 import { PresetSidebar } from './components/PresetSidebar';
 import { TopBar } from './components/TopBar';
-import { ASPECT_RATIOS, clonePreset, USER_SONG_NAME, USER_SONG_URL } from './data/presets';
+import { ASPECT_RATIOS, clonePreset, USER_FALLING_SONG_NAME, USER_FALLING_SONG_URL, USER_SONG_NAME, USER_SONG_URL } from './data/presets';
 import { AsciiStudioEngine } from './engine/asciiRenderer';
 import type {
   AspectRatioId,
@@ -38,16 +38,16 @@ function pickSupportedMimeType(): { mimeType: string; ext: string } {
 }
 
 export default function App() {
-  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-broll'));
+  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-noi-vuc'));
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(() => {
     const saved = loadProjectLocal();
-    return saved?.defaultAudioUrl ?? USER_SONG_URL;
+    return saved?.defaultAudioUrl ?? USER_FALLING_SONG_URL;
   });
   const [audioName, setAudioName] = useState<string | null>(() => {
     const saved = loadProjectLocal();
-    return saved?.defaultAudioName ?? USER_SONG_NAME;
+    return saved?.defaultAudioName ?? USER_FALLING_SONG_NAME;
   });
   const [isMuted, setIsMuted] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
@@ -209,17 +209,21 @@ export default function App() {
       const engine = engineRef.current;
       if (canvas && engine && !isExporting) {
         const spec = ASPECT_RATIOS.find((a) => a.id === proj.aspectRatio) ?? ASPECT_RATIOS[0];
-        if (canvas.width !== spec.width || canvas.height !== spec.height) {
-          canvas.width = spec.width;
-          canvas.height = spec.height;
+        // Render preview at ~75% scale (e.g. 960×540) for buttery 60fps; export stays full 1080p/720p
+        const prevScale = Math.min(1, 960 / Math.max(spec.width, spec.height));
+        const pw = Math.round(spec.width * prevScale);
+        const ph = Math.round(spec.height * prevScale);
+        if (canvas.width !== pw || canvas.height !== ph) {
+          canvas.width = pw;
+          canvas.height = ph;
         }
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { alpha: false });
         if (ctx) {
           engine.render(ctx, canvas.width, canvas.height, proj, timeRef.current, readAudioEnergy(), true);
         }
       }
 
-      if (now - lastUiSyncRef.current > 150 && !isExporting) {
+      if (now - lastUiSyncRef.current > 220 && !isExporting) {
         lastUiSyncRef.current = now;
         setCurrentTime(timeRef.current);
       }
@@ -409,6 +413,8 @@ export default function App() {
         ...prev,
         sourceMode: 'image',
         customImageUrl: dataUrl,
+        extendedBgUrl: undefined,
+        spriteUrl: undefined,
         image: {
           ...prev.image,
           offsetX: 0,
@@ -505,7 +511,7 @@ export default function App() {
 
   const handleFactoryReset = useCallback(() => {
     clearProjectLocal();
-    const fresh = clonePreset('song-broll');
+    const fresh = clonePreset('song-noi-vuc');
     if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
     if (audioRef.current) {
       audioRef.current.pause();
@@ -516,8 +522,8 @@ export default function App() {
       }
     }
     setProject(fresh);
-    setAudioUrl(fresh.defaultAudioUrl ?? USER_SONG_URL);
-    setAudioName(fresh.defaultAudioName ?? USER_SONG_NAME);
+    setAudioUrl(fresh.defaultAudioUrl ?? USER_FALLING_SONG_URL);
+    setAudioName(fresh.defaultAudioName ?? USER_FALLING_SONG_NAME);
     setIsMuted(false);
     setAudioPlaying(false);
     setAudioError(null);
