@@ -1,6 +1,6 @@
 import type { StudioProject } from '../types/studio';
 
-const STORAGE_KEY = 'ascii-lyric-studio-project-v7';
+const STORAGE_KEY = 'ascii-lyric-studio-project-v8';
 
 export function saveProjectLocal(project: StudioProject): void {
   try {
@@ -50,6 +50,7 @@ export function loadProjectLocal(): StudioProject | null {
 export function clearProjectLocal(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('ascii-lyric-studio-project-v7');
     localStorage.removeItem('ascii-lyric-studio-project-v6');
     localStorage.removeItem('ascii-lyric-studio-project-v5');
     localStorage.removeItem('ascii-lyric-studio-project-v4');

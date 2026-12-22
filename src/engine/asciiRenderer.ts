@@ -372,11 +372,11 @@ export class AsciiStudioEngine {
     if (!bgImg || !bgImg.complete || bgImg.naturalWidth === 0) return null;
     if (!spImg || !spImg.complete || spImg.naturalWidth === 0) return null;
 
-    // 1. Extended widescreen cloud/sky background with very gentle slow drift
-    const bgFiltered = this.getFilteredBRoll(bgUrl, bgImg, offW, offH, 'brightness(0.86) contrast(1.06) saturate(0.9)');
-    const bgZoom = 1.03 + Math.sin(t * 0.14) * 0.015;
-    const bgDx = Math.sin(t * 0.08) * offW * 0.012;
-    const bgDy = Math.cos(t * 0.1) * offH * 0.006;
+    // 1. Extended widescreen cloud/sky background toned low so pure ASCII clouds stay subtle & moody beneath the bright angel
+    const bgFiltered = this.getFilteredBRoll(bgUrl, bgImg, offW, offH, 'brightness(0.58) contrast(1.22) saturate(0.2)');
+    const bgZoom = 1.03 + Math.sin(t * 0.12) * 0.01;
+    const bgDx = Math.sin(t * 0.07) * offW * 0.01;
+    const bgDy = Math.cos(t * 0.09) * offH * 0.005;
     targetCtx.save();
     targetCtx.translate(offW / 2 + bgDx, offH / 2 + bgDy);
     targetCtx.scale(bgZoom, bgZoom);
@@ -384,19 +384,19 @@ export class AsciiStudioEngine {
     targetCtx.drawImage(bgFiltered, 0, 0);
     targetCtx.restore();
 
-    // 2. Compose gentle wing-flapping angel cleanly in local sprite space (pure black bg -> zero seam)
+    // 2. Compose gentle wing-flapping angel cleanly in local sprite space (NO audio shake unless user toggles audioReactive!)
     if (!this.ensureWingLayers(spriteUrl, spImg, filterStr, isPreview)) return null;
     const sw = this.wingComposeCanvas.width;
     const sh = this.wingComposeCanvas.height;
     const cCtx = this.wingComposeCtx;
     cCtx.clearRect(0, 0, sw, sh);
 
-    // Serene slow wingbeat (~5.5s cycle, subtle ±3.2° graceful sweep)
-    const flap = Math.sin(t * 1.15);
-    const flapLag = Math.sin(t * 1.15 - 0.28);
-    const wingAngle = flap * 0.056 + beat * 0.01;
-    const wingScaleX = 1 + flapLag * 0.028;
-    const wingScaleY = 1 - flap * 0.016;
+    // Pure calm slow wingbeat (~5.8s cycle, gentle ±3.8° sweep, zero beat jitter)
+    const flap = Math.sin(t * 1.08);
+    const flapLag = Math.sin(t * 1.08 - 0.3);
+    const wingAngle = flap * 0.068;
+    const wingScaleX = 1 + flapLag * 0.032;
+    const wingScaleY = 1 - flap * 0.018;
 
     cCtx.save();
     cCtx.globalCompositeOperation = 'lighter';
@@ -428,14 +428,15 @@ export class AsciiStudioEngine {
 
     cCtx.restore();
 
-    // 3. Draw falling angel onto left side of extended sky (screen blend removes pure black)
-    const normBobY = Math.sin(t * 0.72) * 0.012 + flap * 0.006;
-    const normBobX = Math.cos(t * 0.45) * 0.005;
-    const bodyRot = Math.sin(t * 0.55) * 0.014 + flap * 0.008;
-    const sizeFactor = 0.96 * project.image.zoom * (1 + project.motion.breathStrength * Math.sin(t * 0.9) * 0.012 + beat * 0.008);
+    // 3. Draw falling angel onto left side of extended sky (screen blend removes pure black; converted strictly to ASCII!)
+    const normBobY = Math.sin(t * 0.68) * 0.01 + flap * 0.005;
+    const normBobX = Math.cos(t * 0.42) * 0.004;
+    const bodyRot = Math.sin(t * 0.5) * 0.012 + flap * 0.006;
+    const beatScale = project.motion.audioReactive ? beat * 0.012 : 0;
+    const sizeFactor = 0.98 * project.image.zoom * (1 + project.motion.breathStrength * Math.sin(t * 0.85) * 0.008 + beatScale);
     const drawSize = offH * sizeFactor;
     const normX = 0.5 + project.image.offsetX / 100 + normBobX;
-    const normY = 0.45 + project.image.offsetY / 100 + normBobY;
+    const normY = 0.44 + project.image.offsetY / 100 + normBobY;
 
     const params = {
       ax: normX,
@@ -642,29 +643,22 @@ export class AsciiStudioEngine {
     }
 
     // Check if layered extended-background + flapping sprite scene is active
-    let angelDrawParams: {
-      ax: number;
-      ay: number;
-      size: number;
-      rot: number;
-      flipX: boolean;
-      flipY: boolean;
-    } | null = null;
+    let renderedLayered = false;
     if (project.extendedBgUrl && project.spriteUrl) {
-      angelDrawParams = this.drawFlappingAngelScene(
-        this.offCtx,
-        offW,
-        offH,
-        project.extendedBgUrl,
-        project.spriteUrl,
-        project,
-        filterStr,
-        beat,
-        t,
-        isPreview
-      );
+      renderedLayered =
+        this.drawFlappingAngelScene(
+          this.offCtx,
+          offW,
+          offH,
+          project.extendedBgUrl,
+          project.spriteUrl,
+          project,
+          filterStr,
+          beat,
+          t,
+          isPreview
+        ) !== null;
     }
-    const renderedLayered = angelDrawParams !== null;
 
     if (renderedBRoll || renderedLayered) {
       // B-roll or layered animated sprite scene already drawn onto offCtx
@@ -728,7 +722,7 @@ export class AsciiStudioEngine {
 
     // 3. Downsample offscreen canvas into ASCII cell grid
     // Keep glyphs crisp and evenly matched to preview so H.264/VP9 compression stays razor sharp
-    const effectiveMinCell = isPreview ? 8.2 * scaleRef : 6.0 * scaleRef;
+    const effectiveMinCell = isPreview ? 6.8 * scaleRef : 5.6 * scaleRef;
     const cellPx = Math.max(effectiveMinCell, project.ascii.cellSize * scaleRef * project.ascii.density);
     const cols = Math.max(12, Math.floor(width / cellPx));
     const rows = Math.max(8, Math.floor(height / (cellPx * 1.08)));
@@ -928,20 +922,6 @@ export class AsciiStudioEngine {
     }
 
     ctx.drawImage(this.asciiLayer, 0, 0);
-
-    // 4a. Crisp foreground detail pass for layered falling angel so feathers & etching stay razor-sharp
-    if (angelDrawParams && this.wingComposeCanvas.width > 0) {
-      const p = angelDrawParams;
-      const ds = height * p.size;
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.72 * (1 - outro * 0.75) * Math.min(1, intro * 1.4);
-      ctx.translate(width * p.ax, height * p.ay);
-      ctx.rotate(p.rot);
-      ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
-      ctx.drawImage(this.wingComposeCanvas, -ds / 2, -ds / 2, ds, ds);
-      ctx.restore();
-    }
 
     // 4b. Audio-reactive Expanding Halo Ring behind/around subject
     if (project.motion.pulseRing) {
@@ -1233,20 +1213,32 @@ export class AsciiStudioEngine {
     const strokeW = (lyr.strokeWidth ?? 4.5) * scaleRef;
     const strokeColor = lyr.strokeColor ?? '#000000';
 
-    // Render lyrics to a separate layer so pixel/ascii stylization matches the scene artwork cleanly!
+    // Render lyrics cleanly: direct on ctx for 'smooth', dedicated layer for 'pixel'/'ascii'
+    const useDirect = textStyle === 'smooth';
     const layerScale = textStyle === 'pixel' ? 0.58 : 1;
     const lw = Math.max(160, Math.round(w * layerScale));
     const lh = Math.max(90, Math.round(h * layerScale));
 
-    if (this.lyricLayer.width !== lw || this.lyricLayer.height !== lh) {
-      this.lyricLayer.width = lw;
-      this.lyricLayer.height = lh;
+    let lCtx: CanvasRenderingContext2D;
+    if (useDirect) {
+      lCtx = ctx;
+      lCtx.save();
+      lCtx.globalCompositeOperation = 'source-over';
+      lCtx.globalAlpha = 1;
+    } else {
+      if (this.lyricLayer.width !== lw || this.lyricLayer.height !== lh) {
+        this.lyricLayer.width = lw;
+        this.lyricLayer.height = lh;
+      }
+      lCtx = this.lyricCtx;
+      lCtx.save();
+      lCtx.setTransform(1, 0, 0, 1, 0, 0);
+      lCtx.globalCompositeOperation = 'source-over';
+      lCtx.globalAlpha = 1;
+      lCtx.shadowBlur = 0;
+      lCtx.clearRect(0, 0, lw, lh);
+      lCtx.setTransform(layerScale, 0, 0, layerScale, 0, 0);
     }
-
-    const lCtx = this.lyricCtx;
-    lCtx.clearRect(0, 0, lw, lh);
-    lCtx.save();
-    lCtx.scale(layerScale, layerScale);
 
     const nextLine = activeIdx >= 0 ? sorted[activeIdx + 1] : sorted[0];
     const lineDuration = Math.max(1.8, (nextLine ? nextLine.time : project.duration) - activeLine.time);
@@ -1292,7 +1284,11 @@ export class AsciiStudioEngine {
 
     lCtx.textAlign = align;
     if ('letterSpacing' in lCtx) {
-      (lCtx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${lyr.letterSpacing}px`;
+      try {
+        (lCtx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${Number(lyr.letterSpacing || 0)}px`;
+      } catch {
+        // Ignore unsupported letterSpacing values
+      }
     }
 
     const lineGap = fontPx * lyr.lineHeight;
@@ -1467,8 +1463,13 @@ export class AsciiStudioEngine {
 
     lCtx.restore();
 
-    // Composite lyrics onto main frame according to textStyle
+    if (useDirect) return;
+
+    // Composite lyrics onto main frame with guaranteed source-over state so exported MP4 never drops text
     ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
     if (textStyle === 'pixel') {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.lyricLayer, 0, 0, w, h);
@@ -1487,6 +1488,7 @@ export class AsciiStudioEngine {
           this.lyricSampleCanvas.width = sw;
           this.lyricSampleCanvas.height = sh;
         }
+        this.lyricSampleCtx.setTransform(1, 0, 0, 1, 0, 0);
         this.lyricSampleCtx.clearRect(0, 0, sw, sh);
         this.lyricSampleCtx.drawImage(this.lyricLayer, 0, 0, sw, sh);
         ctx.imageSmoothingEnabled = false;
