@@ -1036,5 +1036,9 @@ export function drawProceduralScene(
     case 'lovestars':
       drawLoveStars(ctx, width, height, time, intro, outro, beat);
       break;
+    case 'christmas-tree':
+      ctx.fillStyle = '#040814';
+      ctx.fillRect(0, 0, width, height);
+      break;
   }
 }

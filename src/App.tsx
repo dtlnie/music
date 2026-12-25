@@ -6,7 +6,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { LyricsTimeline } from './components/LyricsTimeline';
 import { PresetSidebar } from './components/PresetSidebar';
 import { TopBar } from './components/TopBar';
-import { ASPECT_RATIOS, clonePreset, USER_FALLING_SONG_NAME, USER_FALLING_SONG_URL, USER_SONG_NAME, USER_SONG_URL } from './data/presets';
+import { ASPECT_RATIOS, clonePreset, USER_SONG_NAME, USER_XMAS_SONG_NAME, USER_XMAS_SONG_URL } from './data/presets';
 import { AsciiStudioEngine } from './engine/asciiRenderer';
 import type {
   AspectRatioId,
@@ -38,16 +38,16 @@ function pickSupportedMimeType(): { mimeType: string; ext: string } {
 }
 
 export default function App() {
-  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-noi-vuc'));
+  const [project, setProject] = useState<StudioProject>(() => loadProjectLocal() ?? clonePreset('song-giang-sinh'));
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [audioUrl, setAudioUrl] = useState<string | null>(() => {
     const saved = loadProjectLocal();
-    return saved?.defaultAudioUrl ?? USER_FALLING_SONG_URL;
+    return saved?.defaultAudioUrl ?? USER_XMAS_SONG_URL;
   });
   const [audioName, setAudioName] = useState<string | null>(() => {
     const saved = loadProjectLocal();
-    return saved?.defaultAudioName ?? USER_FALLING_SONG_NAME;
+    return saved?.defaultAudioName ?? USER_XMAS_SONG_NAME;
   });
   const [isMuted, setIsMuted] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
@@ -511,7 +511,7 @@ export default function App() {
 
   const handleFactoryReset = useCallback(() => {
     clearProjectLocal();
-    const fresh = clonePreset('song-noi-vuc');
+    const fresh = clonePreset('song-giang-sinh');
     if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
     if (audioRef.current) {
       audioRef.current.pause();
@@ -522,8 +522,8 @@ export default function App() {
       }
     }
     setProject(fresh);
-    setAudioUrl(fresh.defaultAudioUrl ?? USER_FALLING_SONG_URL);
-    setAudioName(fresh.defaultAudioName ?? USER_FALLING_SONG_NAME);
+    setAudioUrl(fresh.defaultAudioUrl ?? USER_XMAS_SONG_URL);
+    setAudioName(fresh.defaultAudioName ?? USER_XMAS_SONG_NAME);
     setIsMuted(false);
     setAudioPlaying(false);
     setAudioError(null);

@@ -11,6 +11,22 @@ export const USER_FALLEN_ANGEL_IMG = '/assets/aistudio/cef426c028aeaedbec8f76da2
 export const FALLEN_ANGEL_BG_URL = '/assets/scenes/fallen_angel_bg.jpg';
 export const FALLEN_ANGEL_SPRITE_URL = '/assets/scenes/fallen_angel_sprite.jpg';
 
+export const USER_XMAS_SONG_URL = '/assets/audio/giang_sinh_cho_anh.mp3';
+export const USER_XMAS_SONG_NAME = 'Giáng Sinh Chẳng Giống Giáng Sinh.mp3';
+
+const GIANG_SINH_LYRICS: LyricLine[] = [
+  { id: 'gs_intro', time: 0.0, text: '...' },
+  { id: 'gs1', time: 0.6, text: 'Giáng sinh chẳng giống giáng sinh' },
+  { id: 'gs_gap', time: 3.8, text: '...' },
+  { id: 'gs2', time: 5.5, text: 'Chờ anh chút thôi khi mùa đông vừa sang' },
+  { id: 'gs3', time: 8.0, text: 'Xếp lại hết ngổn ngang' },
+  { id: 'gs4', time: 10.8, text: 'Chờ chút thôi rồi anh sẽ tìm tới' },
+  { id: 'gs5', time: 13.8, text: 'Chờ anh chút thôi đã phiền em phải đợi' },
+  { id: 'gs6', time: 18.8, text: 'Có anh ở đây rồi' },
+  { id: 'gs7', time: 20.8, text: 'Vẫn gần em thôi dù xa cách khung trời' },
+  { id: 'gs_outro', time: 24.4, text: '...' },
+];
+
 const NOI_VUC_NOI_TROI_LYRICS: LyricLine[] = [
   { id: 'nv_intro', time: 0.0, text: '...' },
   { id: 'nv0', time: 0.5, text: 'Khi tương lai mơ hồ' },
@@ -119,7 +135,104 @@ export const ASCII_FONTS: { id: string; label: string; family: string }[] = [
 
 export const STUDIO_PRESETS: StudioPresetMeta[] = [
   // =============================================
-  // BỘ MẪU MỚI: NƠI VỰC NƠI TRỜI REMIX - LÊ BẢO BÌNH
+  // BỘ MẪU MỚI: CÂY THÔNG GIÁNG SINH 3D + CODE TRÔI
+  // =============================================
+  {
+    id: 'song-giang-sinh',
+    sceneId: 'christmas-tree',
+    group: 'song',
+    title: 'Cây Thông Giáng Sinh 3D',
+    subtitle: 'Đa sắc · Đồ trang trí · Code trôi & nhạc',
+    accent: '#fde047',
+    gradient: 'linear-gradient(145deg, #02050e 0%, #0f2942 46%, #065f46 82%, #7f1d1d 100%)',
+    project: {
+      id: 'song-giang-sinh',
+      name: 'Cây Thông Giáng Sinh 3D',
+      sourceMode: 'preset',
+      presetId: 'christmas-tree',
+      customImageUrl: null,
+      brollEnabled: false,
+      codePanel: true,
+      aspectRatio: '16:9',
+      duration: 25,
+      defaultAudioUrl: USER_XMAS_SONG_URL,
+      defaultAudioName: USER_XMAS_SONG_NAME,
+      image: {
+        zoom: 1.0,
+        offsetX: 0,
+        offsetY: 0,
+        brightness: 1.0,
+        contrast: 1.0,
+        saturation: 1.0,
+        gamma: 1.0,
+        threshold: 0.0,
+        invert: false,
+        flipX: false,
+        flipY: false,
+        blur: 0,
+        vignette: 0.22,
+        bgColor: '#02050e',
+        bgOpacity: 0,
+      },
+      ascii: {
+        renderStyle: 'ascii',
+        charset: ' .:-=+*#%@',
+        cellSize: 8,
+        density: 1.0,
+        glyphScale: 1.0,
+        colorMode: 'original',
+        tintPrimary: '#fde047',
+        tintSecondary: '#34d399',
+        glow: 8,
+        jitter: 0,
+        fontFamily: '"IBM Plex Mono", monospace',
+        scanlines: 0,
+      },
+      lyrics: {
+        enabled: true,
+        layout: 'stack-right',
+        animation: 'fade-lift',
+        fontFamily: '"Be Vietnam Pro", sans-serif',
+        fontSize: 32,
+        fontWeight: 700,
+        letterSpacing: 0.2,
+        lineHeight: 1.34,
+        color: '#ffffff',
+        accentColor: '#fde047',
+        inactiveOpacity: 0.34,
+        shadowBlur: 10,
+        offsetX: -5,
+        offsetY: -22,
+        maxWidth: 44,
+        uppercase: false,
+        italic: false,
+        scrim: 0,
+        textStyle: 'smooth',
+        strokeWidth: 4,
+        strokeColor: '#000000',
+      },
+      motion: {
+        particleEffect: 'snow',
+        particleCount: 0,
+        particleColor: '#ffffff',
+        particleSpeed: 0.5,
+        introEnabled: true,
+        introDuration: 1.2,
+        outroEnabled: true,
+        outroDuration: 1.4,
+        breathStrength: 0,
+        audioReactive: false,
+        sceneSpeed: 1.0,
+        photoMotion: 'none',
+        lightSweep: false,
+        pulseRing: false,
+        shootingStars: false,
+      },
+      lines: GIANG_SINH_LYRICS.map((l) => ({ ...l })),
+    },
+  },
+  // =============================================
+  // BỘ MẪU: NƠI VỰC NƠI TRỜI REMIX - LÊ BẢO BÌNH
   // =============================================
   {
     id: 'song-noi-vuc',

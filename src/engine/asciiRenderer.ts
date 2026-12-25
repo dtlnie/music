@@ -1,4 +1,5 @@
 import type { LyricLine, StudioProject } from '../types/studio';
+import { ChristmasTreeScene } from './christmasTreeScene';
 import { drawProceduralScene } from './proceduralScenes';
 
 interface AmbientParticle {
@@ -51,6 +52,7 @@ export class AsciiStudioEngine {
   private wingRightCanvas: HTMLCanvasElement;
   private wingComposeCanvas: HTMLCanvasElement;
   private wingComposeCtx: CanvasRenderingContext2D;
+  private christmasTreeScene = new ChristmasTreeScene();
 
   constructor() {
     this.offscreen = document.createElement('canvas');
@@ -488,6 +490,46 @@ export class AsciiStudioEngine {
     ctx.save();
     ctx.fillStyle = project.image.bgColor;
     ctx.fillRect(0, 0, width, height);
+
+    // Direct razor-sharp full-color 3D particle Christmas tree + scrolling Python code panel
+    if (project.sourceMode === 'preset' && project.presetId === 'christmas-tree') {
+      this.christmasTreeScene.render(ctx, width, height, project, currentTime, isPreview);
+
+      if (project.image.vignette > 0.01) {
+        const vig = ctx.createRadialGradient(
+          width / 2, height / 2, Math.min(width, height) * 0.36,
+          width / 2, height / 2, Math.max(width, height) * 0.78
+        );
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, `rgba(0,0,0,${(project.image.vignette * 0.75).toFixed(2)})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      if (project.lyrics.enabled) {
+        this.drawLyrics(ctx, width, height, project, currentTime, scaleRef, isPreview);
+      }
+
+      // Universal Cinematic Fade-In from Pure Black
+      const blackFadeDur = project.motion.introEnabled
+        ? Math.max(0.8, Math.min(2.0, project.motion.introDuration * 0.75))
+        : 0.8;
+      if (currentTime < blackFadeDur) {
+        const p = Math.max(0, Math.min(1, currentTime / blackFadeDur));
+        const blackAlpha = Math.pow(1 - p, 2.0);
+        if (blackAlpha > 0.005) {
+          ctx.fillStyle = `rgba(0,0,0,${blackAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+      if (outro > 0.005) {
+        ctx.fillStyle = `rgba(0,0,0,${Math.pow(outro, 1.8).toFixed(3)})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      ctx.restore();
+      return;
+    }
 
     // 2. Render source image or procedural scene to offscreen canvas (crisper on export!)
     const offW = isPreview

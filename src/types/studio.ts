@@ -5,7 +5,8 @@ export type BuiltinSceneId =
   | 'cats'
   | 'sunset'
   | 'angel'
-  | 'lovestars';
+  | 'lovestars'
+  | 'christmas-tree';
 
 export type SourceMode = 'preset' | 'image';
 
@@ -154,6 +155,7 @@ export interface StudioProject {
   brollEnabled?: boolean;
   extendedBgUrl?: string; // optional outpainted widescreen background behind an animated sprite
   spriteUrl?: string; // optional isolated black-background subject animated independently (e.g., wing flap)
+  codePanel?: boolean; // optional scrolling Python code window matching particle animations
 }
 
 export interface StudioPresetMeta {
